@@ -35,8 +35,15 @@ try {
   const embed = page.getByLabel('Canva embed link');
   await embed.fill('https://example.com/design/Test/view');
   await page.getByRole('button', { name: 'Show preview' }).click();
-  await page.getByRole('alert').getByText(/Paste the Canva view link/).waitFor();
+  await page.getByRole('alert').waitFor();
+  assert.match(await page.getByRole('alert').textContent(), /Paste the Canva view link/);
   assert.equal(await page.locator('iframe').count(), 0);
+  await page.route('https://www.canva.com/**', (route) => route.fulfill({ body: 'Canva preview fixture' }));
+  await embed.fill('https://www.canva.com/design/Test/ShareToken/view');
+  await page.getByRole('button', { name: 'Show preview' }).click();
+  const preview = page.getByTitle('Canva design preview');
+  await preview.waitFor();
+  assert.equal(await preview.getAttribute('src'), 'https://www.canva.com/design/Test/ShareToken/view?embed=');
   assert.deepEqual(consoleErrors, []);
 } finally {
   await browser.close();

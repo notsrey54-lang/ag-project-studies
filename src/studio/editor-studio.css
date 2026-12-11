@@ -1,3 +1,4 @@
+.sidebar { overflow-y: auto; }
 .studio-tools { max-width: 1700px; padding: clamp(1rem, 3vw, 2.75rem); margin: auto; }
 .studio-tools__header { border-bottom: 2px solid var(--studio-accent, var(--gold)); margin-bottom: 1.2rem; }
 .studio-tools__header h1, .studio-tools__header p, .studio-tools h2, .studio-tools h3 { margin: 0; }
