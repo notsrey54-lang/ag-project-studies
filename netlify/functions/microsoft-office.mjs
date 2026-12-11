@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID }
 import { officeTemplate } from '../../src/studio/officeTemplates.mjs';
 
 const studio = 'https://ag-study-studioo.netlify.app';
-const callback = `${studio}/office/callback`;
+const callback = `${studio}/.netlify/functions/microsoft-office-callback`;
 const identity = 'https://login.microsoftonline.com/common/oauth2/v2.0';
 const scope = 'https://graph.microsoft.com/Files.ReadWrite';
 const stateCookie = '__Host-ag_ms_office';
@@ -90,7 +90,7 @@ export default async (request) => {
   if (request.method !== 'GET') return new Response(null, { status: 405, headers: { Allow: 'GET' } });
   const url = new URL(request.url);
   const application = url.searchParams.get('app');
-  const isCallback = url.pathname.endsWith('/callback');
+  const isCallback = url.pathname.endsWith('/microsoft-office-callback');
   const { MS_OFFICE_CLIENT_ID: clientId, MS_OFFICE_CLIENT_SECRET: clientSecret, MS_OFFICE_STATE_SECRET: stateSecret } = process.env;
   const configured = Boolean(clientId && clientSecret && stateSecret?.length >= 32);
   if (!isCallback) {
@@ -110,4 +110,3 @@ export default async (request) => {
   }
 };
 
-export const config = { path: ['/office/launch', '/office/callback'] };

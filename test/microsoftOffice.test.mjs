@@ -7,11 +7,11 @@ const origin = 'https://ag-study-studioo.netlify.app';
 
 test('launches the genuine Microsoft editors when Graph is unconfigured', async () => {
   for (const app of ['word', 'powerpoint', 'excel']) {
-    const response = await launch(new Request(`${origin}/office/launch?app=${app}`));
+    const response = await launch(new Request(`${origin}/.netlify/functions/microsoft-office?app=${app}`));
     assert.equal(response.status, 303);
     assert.equal(response.headers.get('location'), `https://${app}.new/`);
   }
-  const unknown = await launch(new Request(`${origin}/office/launch?app=unknown`));
+  const unknown = await launch(new Request(`${origin}/.netlify/functions/microsoft-office?app=unknown`));
   assert.equal(unknown.status, 400);
 });
 
@@ -25,7 +25,7 @@ test('requires the matching OAuth state before creating an Excel workbook throug
     delete process.env.MS_OFFICE_STATE_SECRET;
   });
 
-  const start = await launch(new Request(`${origin}/office/launch?app=excel`));
+  const start = await launch(new Request(`${origin}/.netlify/functions/microsoft-office?app=excel`));
   const authorize = new URL(start.headers.get('location'));
   assert.equal(authorize.hostname, 'login.microsoftonline.com');
   assert.equal(authorize.searchParams.get('code_challenge_method'), 'S256');

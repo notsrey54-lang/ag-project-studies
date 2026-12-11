@@ -47,7 +47,7 @@ try {
 
   for (const [name, app] of [['Word', 'word'], ['PowerPoint', 'powerpoint'], ['Excel', 'excel']]) {
     const link = page.getByRole('link', { name, exact: true });
-    assert.equal(await link.getAttribute('href'), `/office/launch?app=${app}`);
+    assert.equal(await link.getAttribute('href'), `/.netlify/functions/microsoft-office?app=${app}`);
     assert.equal(await link.getAttribute('target'), '_blank');
   }
 

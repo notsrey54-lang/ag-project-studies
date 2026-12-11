@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-export const microsoftOfficeUrl = (app) => `/office/launch?app=${app}`;
+export const microsoftOfficeUrl = (app) => `/.netlify/functions/microsoft-office?app=${app}`;
 
 export function OfficeWorkspace({ application, shortcut, label }) {
   const error = new URLSearchParams(window.location.search).get('office');

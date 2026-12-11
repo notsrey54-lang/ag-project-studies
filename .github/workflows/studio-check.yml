@@ -55,7 +55,7 @@ jobs:
         run: |
           studio_url=https://ag-study-studioo.netlify.app
           for app in word powerpoint excel; do
-            target=$(curl -fsS --max-time 15 -o /dev/null -w '%{redirect_url}' "$studio_url/office/launch?app=$app")
+            target=$(curl -fsS --max-time 15 -o /dev/null -w '%{redirect_url}' "$studio_url/.netlify/functions/microsoft-office?app=$app")
             case "$target" in
               "https://$app.new/"|https://login.microsoftonline.com/common/oauth2/v2.0/authorize\?*) ;;
               *) echo "Unexpected Microsoft destination for $app"; exit 1 ;;
