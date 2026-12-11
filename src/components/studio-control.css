@@ -1,0 +1,24 @@
+.studio-control { max-width: 1440px; margin: auto; padding: clamp(.8rem, 3vw, 2.5rem); }
+.studio-control h1, .studio-control h2 { margin: 0 0 .5rem; }
+.control-row { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; margin-bottom: .9rem; }
+.control-row > h1, .control-row > h2 { flex: 1; margin: 0; }
+.control-menu { display: none; }
+.control-login, .control-body, .control-item { border: 1px solid var(--border-color); border-radius: 14px; background: var(--surface); padding: 1rem; min-width: 0; }
+.control-login { display: grid; gap: 1rem; max-width: 440px; margin: 2rem auto; }
+.control-login > p { margin: 0; }
+.control-layout { display: grid; grid-template-columns: minmax(8rem, 220px) minmax(0, 1fr); gap: 1rem; }
+.control-rail, .control-list { display: grid; align-content: start; gap: .55rem; }
+.control-rail > button, .control-nav > button, .control-item button:not([class]) { border: 1px solid var(--border-color); padding: .55rem .7rem; border-radius: 8px; background: var(--surface); cursor: pointer; }
+.control-rail > button { text-align: left; }
+.control-rail > button[aria-pressed=true], .control-nav > button[aria-pressed=true] { background: var(--gold-light); color: #342600; }
+.control-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; margin: .7rem 0; }
+.control-fields { min-width: 0; padding: 0; border: 0; margin: 0; }
+.studio-control label:not(.control-checkbox) { display: grid; gap: .25rem; font-weight: 600; min-width: 0; }
+.studio-control input:not([type=checkbox]), .studio-control textarea, .studio-control select { font: inherit; color: var(--text-main); width: 100%; min-height: 42px; padding: .45rem .6rem; background: var(--surface-soft); border: 1px solid var(--border-color); border-radius: 8px; }
+.control-item summary { cursor: pointer; font-weight: 650; overflow-wrap: anywhere; }
+.control-item img { display: block; max-height: 8rem; max-width: 100%; object-fit: contain; margin: .7rem 0; }
+.control-checkbox { display: flex; align-items: center; gap: .5rem; margin: .7rem 0; }
+.control-error { color: var(--danger); }
+.showcase-card__picture { display: block; width: 100%; height: 9rem; object-fit: cover; border-radius: 9px; margin-bottom: .75rem; }
+@media (max-width: 900px) { .control-menu { display: inline-flex; } }
+@media (max-width: 620px) { .control-layout { grid-template-columns: minmax(0, 1fr); } }

@@ -17,7 +17,7 @@ npm run check
 
 ## Shared university content
 
-The Administrator workspace is opened from the lower sidebar and uses an administrator password. It supports:
+The Administrator workspace is opened from the lower sidebar and uses a verified administrator email. It supports:
 
 - Subjects with descriptions, colours, archive state, and duplicate/reorder controls
 - Chapters and ordered study sections, with separate Course content, Midterm, and Final groups inside one subject
@@ -30,9 +30,7 @@ The Administrator workspace is opened from the lower sidebar and uses an adminis
 
 Published content is stored in Supabase tables and exposed through the read-only `cms_public_subjects` view. The public app reads the shared subject documents and merges them with the built-in BUC111/ECO101 catalog, so every visitor receives the same approved subjects and notes across phones and laptops.
 
-The browser contains only the Supabase publishable key. The Supabase `content-publish` Edge Function validates the administrator password and writes the approved subject document to the CMS tables. No GitHub token is required for publishing content, and content publishing does not trigger a Netlify build.
-
-The Administrator chapter editor has dedicated `+ Midterm` and `+ Final` actions, a section filter, and an assessment-section selector. Moving a chapter between those groups changes shared curriculum only; it does not change any learner's private completion data.
+The browser uses a Supabase publishable key. The published-content function verifies administrator access with Supabase Auth and checks the verified email against the private database allowlist before accepting writes.
 
 ## Student data is local-only
 
@@ -42,19 +40,14 @@ This is intentionally device-specific: clearing browser/site data or moving to a
 
 The Administrator dashboard can mark the selected subject or every subject as 100% complete on the current device for preview/demo purposes. It cannot make progress exceed 100%, and it cannot write progress to GitHub or to another device.
 
-## Enable Administrator publishing
+## Control panel access
 
-The publish button is already connected to the Supabase project used by this site. No GitHub token or new Netlify environment variable is needed for the content workflow.
+1. In Supabase Auth, set the Site URL and allow the production site's root URL as an email redirect.
+2. Add an approved email to `cms_admin_members` using an authorized database administrator account.
+3. Open Control panel, request a sign-in link and open it in the same browser. Only verified, allowlisted accounts may access drafts or publish content.
+4. Test any SMTP changes using a verified administrator address. Supabase's default mail service only sends to project team addresses.
 
-1. Open Administrator and enter the current administrator password.
-2. Edit one subject in Content Studio.
-3. Save draft if you want a local checkpoint, then review the validation message.
-4. Click `Publish to Supabase`.
-5. Refresh the public site on another device to read the new shared content.
-
-The administrator password is intentionally not printed anywhere in the interface. The Edge Function stores the password hash in the private `cms_admin_settings` table. Use the Administrator password controls to change or reset it.
-
-The AI generator is intentionally not enabled in this non-AI foundation. It can be added later behind a server-side API key without changing the content model.
+The control panel provides subject editing, drafting, version history, and branding. Branding images uploaded through the panel are public.
 
 ## Deployment model
 

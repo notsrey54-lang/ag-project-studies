@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { AdministratorPanel } from './components/AdministratorPanel';
+import { StudioControl } from './components/StudioControl';
+import { clearLegacyAdminSession, hasAdminCallback } from './lib/controlAuth';
 import { GpaCalculator } from './components/GpaCalculator';
 import { LandingPage } from './components/LandingPage';
 import { Sidebar } from './components/Sidebar';
@@ -12,7 +13,7 @@ import { recordQuizAttempt, reviewFlashcard, saveNote, toggleBookmark, toggleMod
 const getInitialTheme = () => window.localStorage.getItem('ag-project-theme') || 'light';
 
 export default function App() {
-  const [view, setView] = useState('home');
+  const [view, setView] = useState(() => hasAdminCallback() ? 'admin' : 'home');
   const [subjects, setSubjects] = useState(() => normalizeSubjects(SUBJECTS));
   const [selectedSubject, setSelectedSubject] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -21,6 +22,7 @@ export default function App() {
   const subject = selectedSubject ? subjects.find((candidate) => candidate.id === selectedSubject) : null;
 
   useEffect(() => {
+    clearLegacyAdminSession();
     loadSharedContent()
       .then((shared) => setSubjects(mergeSharedSubjects(SUBJECTS, shared.subjects)))
       .catch(() => {
@@ -83,7 +85,7 @@ export default function App() {
       />
       <div className="app-content">
         {view === 'gpa' ? <GpaCalculator onOpenMenu={() => setMobileMenuOpen(true)} /> : null}
-        {view === 'admin' ? <AdministratorPanel subjects={subjects} profile={profile} onUpdateProfile={updateProfile} onPublished={handlePublished} onClose={goHome} /> : null}
+        {view === 'admin' ? <StudioControl subjects={subjects} onPublished={handlePublished} onClose={goHome} onOpenMenu={() => setMobileMenuOpen(true)} /> : null}
         {view === 'study' && subject ? (
           <StudyWorkspace
             subject={subject}

@@ -537,15 +537,3 @@ export const loadSharedContent = async () => {
   }
 };
 
-export const publishSharedContent = async (subjects, password) => {
-  const config = getSupabaseConfig();
-  const response = await fetch(`${config.url}/functions/v1/content-publish`, {
-    method: 'POST',
-    headers: supabaseHeaders(),
-    body: JSON.stringify({ action: 'publish', password, content: buildContentDocument(subjects) }),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || 'Supabase could not publish the content.');
-  clearContentDraft();
-  return payload;
-};

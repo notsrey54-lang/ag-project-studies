@@ -1,5 +1,5 @@
 // Only the Supabase publishable key belongs in the browser. Database RLS and
-// the Edge Function's password check protect writes; never put a service-role
+// the Edge Function's verified identity check protect writes; never put a service-role
 // or secret key in this file.
 const env = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
 

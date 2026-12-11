@@ -1,5 +1,6 @@
 import { getSubjectProgress } from '../lib/studyProfile';
 import { ProgressRing } from './ProgressRing';
+import { readBranding } from '../lib/branding';
 
 export function LandingPage({ subjects, profile, onChooseSubject, onOpenMenu }) {
   const completed = subjects.reduce((total, subject) => total + getSubjectProgress(profile, subject).completed, 0);
@@ -67,8 +68,10 @@ export function LandingPage({ subjects, profile, onChooseSubject, onOpenMenu }) 
         <div className="subject-showcase__grid">
           {subjects.map((subject) => {
             const progress = getSubjectProgress(profile, subject);
+            const branding = readBranding(subject);
             return (
               <button key={subject.id} type="button" className={`showcase-card showcase-card--${subject.color}`} onClick={() => onChooseSubject(subject.id)}>
+                {branding.picture ? <img className="showcase-card__picture" src={branding.picture} alt="" loading="lazy" /> : null}
                 <span className="showcase-card__code">{subject.code}</span>
                 <h3>{subject.name}</h3>
                 <p>{subject.description}</p>

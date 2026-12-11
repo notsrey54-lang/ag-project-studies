@@ -1,9 +1,11 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import { createClient } from "jsr:@supabase/supabase-js@2.115.0";
 
-const DEFAULT_PASSWORD_HASH =
-  "ecd6512bdf3b727d065dec7da7b0523023594a474c7fb63bf0efce1e8d080da6";
 const MAX_CONTENT_BYTES = 8_000_000;
+const MAX_SUBJECTS = 200;
+const STUDIO_DRAFT_KEY = "main";
+const STUDIO_VERSION_LIMIT = 50;
+const STUDIO_UPLOAD_BUCKET = "ag-study-assets";
 const ALLOWED_ORIGINS = new Set([
   "https://ag-study-studioo.netlify.app",
   "https://ag-study-studio.netlify.app",
@@ -18,15 +20,6 @@ const sha256 = async (value: string) => {
   return [...new Uint8Array(digest)]
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
-};
-
-const constantTimeEqual = (left: string, right: string) => {
-  if (left.length !== right.length) return false;
-  let result = 0;
-  for (let index = 0; index < left.length; index += 1) {
-    result |= left.charCodeAt(index) ^ right.charCodeAt(index);
-  }
-  return result === 0;
 };
 
 const serviceKey = () => {
@@ -56,9 +49,14 @@ const serviceKey = () => {
 
 const originFor = (request: Request) => {
   const origin = request.headers.get("origin") || "";
-  return ALLOWED_ORIGINS.has(origin)
+  return origin && ALLOWED_ORIGINS.has(origin)
     ? origin
     : "https://ag-study-studioo.netlify.app";
+};
+
+const originIsAllowed = (request: Request) => {
+  const origin = request.headers.get("origin");
+  return !origin || ALLOWED_ORIGINS.has(origin);
 };
 
 const corsHeaders = (origin: string) => ({
@@ -66,6 +64,7 @@ const corsHeaders = (origin: string) => ({
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
+  "Cache-Control": "no-store",
   Vary: "Origin",
 });
 
@@ -176,11 +175,11 @@ const customBlockRows = (subject: Record<string, unknown>) => {
       subject_id: text(subject.id),
       chapter_id: text(item.chapterId) || null,
       parent_id: text(item.parentId) || null,
-      block_type: text(item.blockType, "paragraph"),
+      block_type: text(item.type || item.blockType, "paragraph"),
       title_en: text(item.title),
       title_ar: text(item.titleAr),
       content: item.content && typeof item.content === "object" ? item.content : item,
-      sort_order: numberOr(item.sortOrder, index),
+      sort_order: numberOr(item.order ?? item.sortOrder, index),
       status: item.status === "draft" ? "draft" : "published",
       metadata: item.metadata && typeof item.metadata === "object" ? item.metadata : {},
       updated_at: new Date().toISOString(),
@@ -193,11 +192,13 @@ const questionRows = (subject: Record<string, unknown>) => {
   return quiz.map((question, index) => {
     const item = question as Record<string, unknown>;
     const options = Array.isArray(item.options) ? item.options : [];
-    const questionType = ["mcq", "true_false", "short_answer", "paragraph", "bullet_list", "matching", "ordering", "formula", "fill_blank", "custom"].includes(text(item.questionType))
-      ? text(item.questionType)
+    const rawQuestionType = text(item.questionType);
+    const questionType = ["mcq", "multiple_choice", "true_false", "short_answer", "paragraph", "bullet_list", "bullet_point", "matching", "ordering", "formula", "fill_blank", "numeric", "case_study", "custom"].includes(rawQuestionType)
+      ? rawQuestionType
       : options.length ? "mcq" : "short_answer";
-    const responseFormat = ["paragraph", "bullet_list", "single_choice", "multiple_choice", "short_text", "number", "formula", "matching", "ordering"].includes(text(item.responseFormat))
-      ? text(item.responseFormat)
+    const rawResponseFormat = text(item.responseFormat) === "bullet" ? "bullet_point" : text(item.responseFormat);
+    const responseFormat = ["paragraph", "bullet_list", "bullet_point", "single_choice", "multiple_choice", "short_text", "number", "formula", "matching", "ordering"].includes(rawResponseFormat)
+      ? rawResponseFormat
       : questionType === "mcq" ? "single_choice" : "paragraph";
     return {
       id: text(item.id),
@@ -219,7 +220,7 @@ const questionRows = (subject: Record<string, unknown>) => {
       hint_en: text(item.hint),
       hint_ar: text(item.hintAr),
       rubric: Array.isArray(item.rubric) ? item.rubric : [],
-      difficulty: ["easy", "medium", "hard", "expert"].includes(text(item.difficulty))
+      difficulty: ["easy", "medium", "hard", "exam", "expert"].includes(text(item.difficulty))
         ? text(item.difficulty)
         : "medium",
       tags: Array.isArray(item.tags) ? item.tags.map((tag) => text(tag)).filter(Boolean) : [],
@@ -235,14 +236,18 @@ const resourceRows = (subject: Record<string, unknown>) => {
   const resources = Array.isArray(subject.resources) ? subject.resources : [];
   return resources.map((resource, index) => {
     const item = resource as Record<string, unknown>;
+    const candidateType = text(item.resourceType || item.type, "link").toLowerCase();
+    const resourceType = ["doc", "docx", "ppt", "pptx"].includes(candidateType)
+      ? "file"
+      : ["link", "pdf", "video", "audio", "image", "file", "article", "book", "custom"].includes(candidateType)
+      ? candidateType
+      : "link";
     return {
       id: text(item.id),
       subject_id: text(subject.id),
       chapter_id: text(item.chapterId) || null,
       block_id: text(item.blockId) || null,
-      resource_type: ["link", "pdf", "video", "audio", "image", "file", "article", "book", "custom"].includes(text(item.resourceType))
-        ? text(item.resourceType)
-        : "link",
+      resource_type: resourceType,
       title_en: text(item.title, `Resource ${index + 1}`),
       title_ar: text(item.titleAr),
       url: text(item.url),
@@ -264,7 +269,7 @@ const toolRows = (subject: Record<string, unknown>) => {
       id: text(item.id),
       subject_id: text(subject.id),
       chapter_id: text(item.chapterId) || null,
-      tool_type: text(item.toolType, "custom"),
+      tool_type: text(item.type || item.toolType, "custom"),
       name_en: text(item.name, `Tool ${index + 1}`),
       name_ar: text(item.nameAr),
       description_en: text(item.description),
@@ -277,20 +282,243 @@ const toolRows = (subject: Record<string, unknown>) => {
   }).filter((row) => row.id);
 };
 
-const getPasswordHash = async (db: ReturnType<typeof createClient>) => {
-  const { data, error } = await db
-    .from("cms_admin_settings")
-    .select("password_hash")
-    .eq("setting_key", "administrator")
-    .maybeSingle();
-  if (error) throw new Error("The administrator configuration could not be read.");
-  return data?.password_hash || DEFAULT_PASSWORD_HASH;
+const draftKey = (value: unknown) => {
+  const candidate = text(value, STUDIO_DRAFT_KEY).replace(/[^a-zA-Z0-9:_-]/g, "-").slice(0, 120);
+  return candidate || STUDIO_DRAFT_KEY;
 };
 
-const isAuthorized = async (db: ReturnType<typeof createClient>, password: unknown) => {
-  if (typeof password !== "string" || password.length < 1 || password.length > 128) return false;
-  const expected = await getPasswordHash(db);
-  return constantTimeEqual(await sha256(password), expected);
+const draftDocument = (value: unknown) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("The studio document must be an object.");
+  }
+  const document = value as Record<string, unknown>;
+  if (!Array.isArray(document.subjects)) throw new Error("The studio document must contain a subject list.");
+  if (document.subjects.length > MAX_SUBJECTS) throw new Error(`A studio draft may contain at most ${MAX_SUBJECTS} subjects.`);
+  if (containsUnsafeMarkup(document)) throw new Error("Unsafe HTML or script content was rejected.");
+  const serialized = JSON.stringify(document);
+  if (new TextEncoder().encode(serialized).length > MAX_CONTENT_BYTES) throw new Error("The studio draft is too large.");
+  return document;
+};
+
+const readStudioDraft = async (db: ReturnType<typeof createClient>, key: string) => {
+  const result = await db.from("cms_studio_drafts")
+    .select("draft_key, version, document, checksum, updated_by, created_at, updated_at")
+    .eq("draft_key", key)
+    .maybeSingle();
+  if (result.error) throw result.error;
+  return result.data;
+};
+
+const publicDraft = (row: Record<string, unknown> | null) => row ? ({
+  draftKey: row.draft_key,
+  version: Number(row.version || 0),
+  document: row.document,
+  checksum: row.checksum || "",
+  updatedBy: row.updated_by || "administrator",
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+}) : null;
+
+const saveStudioDraft = async (
+  db: ReturnType<typeof createClient>,
+  body: Record<string, unknown>,
+) => {
+  const key = draftKey(body.draftKey);
+  const document = draftDocument(body.document);
+  const current = await readStudioDraft(db, key);
+  const currentVersion = Number(current?.version || 0);
+  const baseVersion = Math.max(0, Math.trunc(numberOr(body.baseVersion, 0)));
+  if (current && baseVersion !== currentVersion) {
+    return { conflict: true, draft: publicDraft(current), currentVersion };
+  }
+  const nextVersion = currentVersion + 1;
+  const checksum = await sha256(JSON.stringify(document));
+  const now = new Date().toISOString();
+  const saved = await db.from("cms_studio_drafts").upsert({
+    draft_key: key,
+    version: nextVersion,
+    document,
+    checksum,
+    updated_by: "administrator",
+    updated_at: now,
+  }, { onConflict: "draft_key" }).select("draft_key, version, document, checksum, updated_by, created_at, updated_at").single();
+  if (saved.error) throw saved.error;
+
+  let checkpoint = null;
+  if (body.checkpoint === true) {
+    const allowedKinds = new Set(["manual", "publish", "restore", "import"]);
+    const kind = allowedKinds.has(text(body.kind)) ? text(body.kind) : "manual";
+    const version = await db.from("cms_studio_versions").insert({
+      draft_key: key,
+      version: nextVersion,
+      label: text(body.label, `Version ${nextVersion}`).slice(0, 160),
+      kind,
+      document,
+    }).select("id, version, label, kind, created_at").single();
+    if (version.error) throw version.error;
+    checkpoint = version.data;
+  }
+  return { conflict: false, draft: publicDraft(saved.data), checkpoint };
+};
+
+const listStudioVersions = async (db: ReturnType<typeof createClient>, body: Record<string, unknown>) => {
+  const result = await db.from("cms_studio_versions")
+    .select("id, version, label, kind, created_at")
+    .eq("draft_key", draftKey(body.draftKey))
+    .order("created_at", { ascending: false })
+    .limit(STUDIO_VERSION_LIMIT);
+  if (result.error) throw result.error;
+  return result.data || [];
+};
+
+const loadStudioVersion = async (db: ReturnType<typeof createClient>, body: Record<string, unknown>) => {
+  const versionNumber = Math.max(1, Math.trunc(numberOr(body.version, 0)));
+  const result = await db.from("cms_studio_versions")
+    .select("id, version, label, kind, document, created_at")
+    .eq("draft_key", draftKey(body.draftKey))
+    .eq("version", versionNumber)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (result.error) throw result.error;
+  if (!result.data) throw new Error("That studio version could not be found.");
+  return result.data;
+};
+
+const restoreStudioVersion = async (db: ReturnType<typeof createClient>, body: Record<string, unknown>) => {
+  const key = draftKey(body.draftKey);
+  const current = await readStudioDraft(db, key);
+  const currentVersion = Number(current?.version || 0);
+  const baseVersion = Math.max(0, Math.trunc(numberOr(body.baseVersion, 0)));
+  if (current && baseVersion !== currentVersion) {
+    return { conflict: true, draft: publicDraft(current), currentVersion };
+  }
+  const source = await loadStudioVersion(db, { ...body, draftKey: key });
+  const document = draftDocument(source.document);
+  const nextVersion = currentVersion + 1;
+  const checksum = await sha256(JSON.stringify(document));
+  const now = new Date().toISOString();
+  const saved = await db.from("cms_studio_drafts").upsert({
+    draft_key: key,
+    version: nextVersion,
+    document,
+    checksum,
+    updated_by: "administrator",
+    updated_at: now,
+  }, { onConflict: "draft_key" }).select("draft_key, version, document, checksum, updated_by, created_at, updated_at").single();
+  if (saved.error) throw saved.error;
+  const revision = await db.from("cms_studio_versions").insert({
+    draft_key: key,
+    version: nextVersion,
+    label: `Restore: ${text(source.label, `Version ${source.version}`)}`.slice(0, 160),
+    kind: "restore",
+    document,
+  }).select("id, version, label, kind, created_at").single();
+  if (revision.error) throw revision.error;
+  return { conflict: false, draft: publicDraft(saved.data), checkpoint: revision.data };
+};
+
+const updatePresence = async (db: ReturnType<typeof createClient>, body: Record<string, unknown>) => {
+  const sessionId = text(body.sessionId).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 100);
+  if (!sessionId) throw new Error("A studio session ID is required.");
+  const key = draftKey(body.draftKey);
+  const now = new Date();
+  const stale = new Date(now.getTime() - 90_000).toISOString();
+  await db.from("cms_studio_presence").delete().eq("draft_key", key).lt("last_seen", stale);
+  const saved = await db.from("cms_studio_presence").upsert({
+    session_id: sessionId,
+    draft_key: key,
+    label: text(body.label, "Administrator").slice(0, 80),
+    subject_id: text(body.subjectId).slice(0, 160) || null,
+    page_id: text(body.pageId).slice(0, 160) || null,
+    last_seen: now.toISOString(),
+  }, { onConflict: "session_id" });
+  if (saved.error) throw saved.error;
+  const active = await db.from("cms_studio_presence")
+    .select("session_id, draft_key, label, subject_id, page_id, last_seen")
+    .eq("draft_key", key)
+    .order("last_seen", { ascending: false });
+  if (active.error) throw active.error;
+  return active.data || [];
+};
+
+const uploadStudioAsset = async (db: ReturnType<typeof createClient>, body: Record<string, unknown>, projectUrl: string) => {
+  const contentType = text(body.contentType).toLowerCase();
+  const allowedTypes = new Set([
+    "image/png", "image/jpeg", "image/gif", "image/webp",
+    "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "video/mp4", "video/webm", "audio/mpeg", "audio/ogg", "audio/wav",
+  ]);
+  if (!allowedTypes.has(contentType)) throw new Error("That file type is not supported. Use an image, PDF, Word, PowerPoint, MP4, WebM, MP3, OGG, or WAV file.");
+  const encoded = text(body.data);
+  if (!encoded || encoded.length > 7_500_000) throw new Error("The file is too large for the browser publisher.");
+  let bytes: Uint8Array;
+  try {
+    const binary = atob(encoded);
+    bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  } catch {
+    throw new Error("The uploaded file data was not valid.");
+  }
+  if (bytes.length > 5_500_000) throw new Error("For this publisher, choose a file smaller than 5.5 MB.");
+  const filename = text(body.fileName, "asset").replace(/[^a-zA-Z0-9._-]/g, "-").slice(-120) || "asset";
+  const path = `studio/${crypto.randomUUID()}-${filename}`;
+  const upload = await db.storage.from(STUDIO_UPLOAD_BUCKET).upload(path, bytes, {
+    contentType,
+    cacheControl: "31536000",
+    upsert: false,
+  });
+  if (upload.error) throw upload.error;
+  const publicUrl = `${projectUrl.replace(/\/$/, "")}/storage/v1/object/public/${STUDIO_UPLOAD_BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`;
+  return { path, url: publicUrl, contentType, size: bytes.length };
+};
+
+const adminMember = async (db: ReturnType<typeof createClient>, email: string) => {
+  const result = await db.from("cms_admin_members").select("email").eq("email", email).maybeSingle();
+  if (result.error) throw result.error;
+  return Boolean(result.data);
+};
+
+const getAdministrator = async (db: ReturnType<typeof createClient>, request: Request) => {
+  const token = request.headers.get("authorization")?.match(/^Bearer ([^\s]+)$/i)?.[1];
+  if (!token || token.length > 8192) return null;
+  const { data, error } = await db.auth.getUser(token);
+  if (error || !data.user?.email_confirmed_at || data.user.is_anonymous) return null;
+  const email = text(data.user.email).toLowerCase();
+  return email && await adminMember(db, email) ? email : null;
+};
+
+const sendSignIn = async (
+  db: ReturnType<typeof createClient>,
+  body: Record<string, unknown>,
+  projectUrl: string,
+  origin: string,
+) => {
+  const email = text(body.email).toLowerCase();
+  const challenge = text(body.challenge);
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^[a-zA-Z0-9_-]{43}$/.test(challenge)) {
+    return reply({ error: "Enter a valid administrator email address." }, 400, origin);
+  }
+  // Return the same response for unknown addresses to avoid exposing the allowlist.
+  if (!(await adminMember(db, email))) return reply({ ok: true }, 200, origin);
+
+  const publishableKey = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!publishableKey) return reply({ error: "Email sign-in is unavailable." }, 503, origin);
+  const redirectTo = new URL("/", origin).href;
+  const endpoint = new URL("/auth/v1/otp", projectUrl);
+  endpoint.searchParams.set("redirect_to", redirectTo);
+  const sent = await fetch(endpoint, {
+    method: "POST",
+    headers: { apikey: publishableKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ email, create_user: true, code_challenge: challenge, code_challenge_method: "s256" }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (sent.status === 429) return reply({ error: "Wait at least one minute and request a new sign-in link." }, 429, origin);
+  if (!sent.ok) return reply({ error: "Supabase could not send the sign-in email. Check the Auth email settings." }, 503, origin);
+  return reply({ ok: true }, 200, origin);
 };
 
 Deno.serve(async (request: Request) => {
@@ -299,6 +527,7 @@ Deno.serve(async (request: Request) => {
     return new Response(null, { status: 204, headers: corsHeaders(origin) });
   }
   if (request.method !== "POST") return reply({ error: "Method not allowed." }, 405, origin);
+  if (!originIsAllowed(request)) return reply({ error: "This administrator request came from an unexpected origin." }, 403, origin);
 
   const key = serviceKey();
   const url = Deno.env.get("SUPABASE_URL");
@@ -316,39 +545,56 @@ Deno.serve(async (request: Request) => {
   });
 
   try {
-    if (!(await isAuthorized(db, body.password))) {
-      return reply({ error: "The administrator password is not correct." }, 401, origin);
+    const action = text(body.action);
+    if (action === "send_sign_in") return await sendSignIn(db, body, url, origin);
+
+    const administrator = await getAdministrator(db, request);
+    if (!administrator) return reply({ error: "Sign in with an authorized administrator email." }, 401, origin);
+    if (action === "session") return reply({ ok: true, email: administrator }, 200, origin);
+    if (action === "load_catalog") {
+      const result = await db.from("cms_subjects").select("document").order("code");
+      if (result.error) throw result.error;
+      return reply({ ok: true, subjects: result.data.map((row) => row.document) }, 200, origin);
+    }
+    const supportedActions = new Set([
+      "publish", "load_draft", "save_draft", "list_versions", "load_version",
+      "restore_version", "presence", "upload_asset",
+    ]);
+    if (!supportedActions.has(action)) {
+      return reply({ error: "That administrator action is not supported." }, 400, origin);
     }
 
-    const action = text(body.action, "publish");
-    if (action === "verify") {
-      return reply({ ok: true, action: "verified" }, 200, origin);
+    if (action === "load_draft") {
+      return reply({ ok: true, draft: publicDraft(await readStudioDraft(db, draftKey(body.draftKey))) }, 200, origin);
     }
 
-    if (action === "change_password") {
-      const nextPassword = body.nextPassword;
-      if (typeof nextPassword !== "string" || nextPassword.length < 4 || nextPassword.length > 128) {
-        return reply({ error: "Use a password between 4 and 128 characters." }, 400, origin);
-      }
-      const { error } = await db.from("cms_admin_settings").upsert({
-        setting_key: "administrator",
-        password_hash: await sha256(nextPassword),
-        password_version: 1,
-        updated_at: new Date().toISOString(),
-      });
-      if (error) throw error;
-      return reply({ ok: true, action: "password_changed" }, 200, origin);
+    if (action === "save_draft") {
+      const result = await saveStudioDraft(db, body);
+      if (result.conflict) return reply({ ok: false, conflict: true, code: "DRAFT_CONFLICT", error: "This draft changed in another administrator session.", draft: result.draft, currentVersion: result.currentVersion }, 409, origin);
+      return reply({ ok: true, draft: result.draft, checkpoint: result.checkpoint }, 200, origin);
     }
 
-    if (action === "reset_password") {
-      const { error } = await db.from("cms_admin_settings").upsert({
-        setting_key: "administrator",
-        password_hash: DEFAULT_PASSWORD_HASH,
-        password_version: 1,
-        updated_at: new Date().toISOString(),
-      });
-      if (error) throw error;
-      return reply({ ok: true, action: "password_reset" }, 200, origin);
+    if (action === "list_versions") {
+      return reply({ ok: true, versions: await listStudioVersions(db, body) }, 200, origin);
+    }
+
+    if (action === "load_version") {
+      const version = await loadStudioVersion(db, body);
+      return reply({ ok: true, version }, 200, origin);
+    }
+
+    if (action === "restore_version") {
+      const result = await restoreStudioVersion(db, body);
+      if (result.conflict) return reply({ ok: false, conflict: true, code: "DRAFT_CONFLICT", error: "This draft changed in another administrator session.", draft: result.draft, currentVersion: result.currentVersion }, 409, origin);
+      return reply({ ok: true, draft: result.draft, checkpoint: result.checkpoint }, 200, origin);
+    }
+
+    if (action === "presence") {
+      return reply({ ok: true, active: await updatePresence(db, body) }, 200, origin);
+    }
+
+    if (action === "upload_asset") {
+      return reply({ ok: true, asset: await uploadStudioAsset(db, body, url) }, 200, origin);
     }
 
     const content = body.content as Record<string, unknown> | undefined;
@@ -360,7 +606,7 @@ Deno.serve(async (request: Request) => {
     if (containsUnsafeMarkup(content)) {
       return reply({ error: "Unsafe HTML or script content was rejected. Use supported content blocks and links." }, 400, origin);
     }
-    if (subjects.length > 200) return reply({ error: "A publish package may contain at most 200 subjects." }, 400, origin);
+    if (subjects.length > MAX_SUBJECTS) return reply({ error: `A publish package may contain at most ${MAX_SUBJECTS} subjects.` }, 400, origin);
     if (!subjects.length) return reply({ error: "Add at least one subject before publishing." }, 400, origin);
 
     const version = Math.max(1, Math.trunc(numberOr(content?.version, 1)));
@@ -434,4 +680,3 @@ Deno.serve(async (request: Request) => {
     return reply({ error: "The content could not be published. Check the Supabase function logs." }, 500, origin);
   }
 });
-

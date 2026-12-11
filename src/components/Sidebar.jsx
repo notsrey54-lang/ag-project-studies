@@ -62,7 +62,7 @@ export function Sidebar({ subjects, selectedSubject, profile, onSelect, onHome, 
             </div>
           </section>
 
-          <button type="button" className={`administrator-button ${activeView === 'admin' ? 'administrator-button--active' : ''}`} onClick={onOpenAdministrator}><span aria-hidden="true">⌘</span><span><strong>Administrator</strong><small>Manage university content</small></span></button>
+          <button type="button" className={`administrator-button ${activeView === 'admin' ? 'administrator-button--active' : ''}`} onClick={onOpenAdministrator}><span aria-hidden="true">⌘</span><span><strong>Control panel</strong><small>Manage subjects and branding</small></span></button>
 
           <button type="button" className="theme-button" onClick={onThemeToggle}>
             <span aria-hidden="true">{theme === 'dark' ? '☀' : '◐'}</span>
