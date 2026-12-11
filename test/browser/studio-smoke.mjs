@@ -7,7 +7,6 @@ const base = 'http://127.0.0.1:4173';
 const consoleErrors = [];
 page.on('pageerror', (error) => consoleErrors.push(error.message));
 await page.route('**/rest/v1/cms_public_subjects?*', (route) => route.fulfill({ json: [] }));
-await page.route('**/functions/v1/studio-office?action=status', (route) => route.fulfill({ json: { available: false } }));
 await page.route('**/.netlify/functions/canva', (route) => route.fulfill({ json: { available: false, connected: false } }));
 
 try {
@@ -46,18 +45,11 @@ try {
   assert.equal(verification.auth_code, 'fixture-code');
   assert.match(verification.code_verifier, /^[a-zA-Z0-9_-]{43}$/);
 
-  await page.getByRole('button', { name: 'Word documents' }).click();
-  await page.getByRole('heading', { name: 'Word documents' }).waitFor();
-  assert.equal(new URL(page.url()).searchParams.get('studio'), 'word');
-  const docx = page.waitForEvent('download');
-  await page.getByRole('article').filter({ hasText: 'Research report' }).getByRole('button', { name: 'Download' }).click();
-  assert.equal((await docx).suggestedFilename(), 'Research report.docx');
-
-  await page.getByRole('link', { name: 'PowerPoint slides' }).click();
-  await page.getByRole('heading', { name: 'PowerPoint slides' }).waitFor();
-  const pptx = page.waitForEvent('download');
-  await page.getByRole('article').filter({ hasText: 'Project defense' }).getByRole('button', { name: 'Download' }).click();
-  assert.equal((await pptx).suggestedFilename(), 'Project defense.pptx');
+  for (const [name, app] of [['Word', 'word'], ['PowerPoint', 'powerpoint'], ['Excel', 'excel']]) {
+    const link = page.getByRole('link', { name, exact: true });
+    assert.equal(await link.getAttribute('href'), `/office/launch?app=${app}`);
+    assert.equal(await link.getAttribute('target'), '_blank');
+  }
 
   await page.goto(`${base}/?studio=canva`);
   await page.getByRole('heading', { name: 'Canva designs' }).waitFor();

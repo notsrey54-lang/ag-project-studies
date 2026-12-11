@@ -12,6 +12,7 @@ export const officeTemplates = {
     { id: 'research', label: 'Research report' },
     { id: 'lab', label: 'Lab report' },
   ],
+  xlsx: [{ id: 'blank', label: 'Blank workbook' }],
   pptx: [
     { id: 'blank', label: 'Blank presentation' },
     { id: 'seminar', label: 'Seminar presentation' },
@@ -119,7 +120,23 @@ function packageOffice(parts) {
   return output;
 }
 
+function makeWorkbook() {
+  const spreadsheet = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const officeRel = relationship.slice(0, -1);
+  return {
+    '[Content_Types].xml': types([
+      ['xl/workbook.xml', 'spreadsheetml.sheet.main+xml'],
+      ['xl/worksheets/sheet1.xml', 'spreadsheetml.worksheet+xml'],
+    ]),
+    '_rels/.rels': rels([['rId1', 'officeDocument', 'xl/workbook.xml']]),
+    'xl/workbook.xml': `<workbook xmlns="${spreadsheet}" xmlns:r="${officeRel}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': rels([['rId1', 'worksheet', 'worksheets/sheet1.xml']]),
+    'xl/worksheets/sheet1.xml': `<worksheet xmlns="${spreadsheet}"><sheetData/></worksheet>`,
+  };
+}
+
 export function officeTemplate(extension, id) {
   if (!officeTemplates[extension]?.some((candidate) => candidate.id === id)) throw new Error('Choose a supported template.');
-  return packageOffice(extension === 'docx' ? makeWord(id) : makePresentation(id));
+  const builders = { docx: makeWord, pptx: makePresentation, xlsx: makeWorkbook };
+  return packageOffice(builders[extension](id));
 }

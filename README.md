@@ -58,15 +58,13 @@ This project uses [TaskPlanner](https://github.com/smekai/taskplanner) for task 
 <!-- TASKPLANNER:ATTRIBUTION:END -->
 ## Editor integrations
 
-Word documents, PowerPoint slides and Canva designs have independent views. The DOCX and PPTX download templates are generated in the browser.
+### Microsoft 365 for the web
 
-### ONLYOFFICE Docs
+Word, PowerPoint, and Excel launch Microsoft’s actual browser editors. In the default deployment, the launch function opens Microsoft’s official new-file shortcuts. Users sign in and work in Microsoft 365, with files saved in OneDrive.
 
-The in-app editor uses the ONLYOFFICE Docs API. The Docs server must run under the studio operator's control. The Netlify frontend remains separate. The `infra/onlyoffice.compose.yml` definition runs Document Server behind a TLS reverse proxy on a host with suitable memory, disk and CPU. Set `ONLYOFFICE_IMAGE` to a reviewed release digest for production and keep JWT enabled. Supply fonts for which you have a server-use licence and test representative files before promising a formatting match.
+For direct Graph-backed creation, register a Web application in Microsoft Entra that supports the intended Microsoft 365 and personal accounts. Register ${callback} as the Web redirect URI and grant the delegated Microsoft Graph permission `Files.ReadWrite`. Set `MS_OFFICE_CLIENT_ID`, `MS_OFFICE_CLIENT_SECRET`, and an independent `MS_OFFICE_STATE_SECRET` of at least 32 characters for Netlify Functions. The function uses OAuth authorization code with PKCE, creates a blank file in the user's OneDrive and opens the returned Microsoft file URL. Graph access tokens stay on the server and are discarded after creation.
 
-Deploy the `studio-office` Edge Function and create a private Supabase Storage bucket named `studio-office-files`. Set `ONLYOFFICE_DOCS_URL`, `ONLYOFFICE_JWT_SECRET`, and an independent `STUDIO_OFFICE_TICKET_SECRET` in the Edge Function's secrets. Use the same JWT secret on the Document Server. Use a public HTTPS origin for the Docs URL, such as the URL configured at the operator's reverse proxy. The Docs server must be able to fetch the signed Supabase source URLs and make the signed callback. Configure an appropriate retention policy before enabling production uploads.
-
-The toolbar in ONLYOFFICE handles actual editing and presentation actions, including the vendor's own download-as and PDF support. Unguessable signed URLs protect individual copies. Open supports DOCX and PPTX files up to 10 MB. Server processing means the files are shared with the operator's Office server while editing. Public third-party demo servers must not be used for student work.
+Microsoft’s public Office viewer provides read-only embeds. Production inline editing through Microsoft 365 for the web is a separate WOPI integration for approved Cloud Storage Partner Program members.
 
 ### Canva
 
