@@ -1,0 +1,28 @@
+.studio-tools { max-width: 1700px; padding: clamp(1rem, 3vw, 2.75rem); margin: auto; }
+.studio-tools__header { border-bottom: 2px solid var(--studio-accent, var(--gold)); margin-bottom: 1.2rem; }
+.studio-tools__header h1, .studio-tools__header p, .studio-tools h2, .studio-tools h3 { margin: 0; }
+.studio-tools__logo { width: 3.25rem; height: 3.25rem; object-fit: contain; }
+.studio-tools__row { display: flex; gap: .6rem; align-items: flex-end; flex-wrap: wrap; margin: .65rem 0 1rem; }
+.studio-tools__row a { text-decoration: none; }
+.studio-tools__row [aria-current=page] { border-color: var(--studio-accent, var(--gold)); box-shadow: inset 0 -2px var(--studio-accent, var(--gold)); }
+.studio-tools label { display: grid; gap: .3rem; font-weight: 600; min-width: 0; }
+.studio-tools input:not([type=range]), .studio-tools select { font: inherit; min-height: 46px; border: 1px solid var(--border-color); border-radius: 8px; padding: .45rem .65rem; background: var(--surface); color: var(--text-main); max-width: 100%; }
+.studio-tools input[type=number] { width: 9rem; }
+.studio-tools__resize { margin-left: auto; }
+.studio-tools__resize input { width: min(18rem, 45vw); accent-color: var(--studio-accent, var(--gold)); }
+.studio-tools__stage { width: var(--studio-width, 100%); position: relative; isolation: isolate; padding: clamp(.5rem, 1.5vw, 1.25rem); border: 1px solid var(--border-color); border-radius: var(--radius); overflow: hidden; background: var(--surface-soft); }
+.studio-tools__background { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; opacity: .24; }
+.studio-tools__panel { min-width: 0; }
+.studio-tools__templates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; margin: .75rem 0 1.35rem; }
+.studio-tools__templates article { border: 1px solid var(--border-color); border-radius: 12px; padding: 1rem; background: var(--surface); }
+.studio-tools__templates h3 { margin-bottom: .75rem; }
+.studio-tools__templates button { margin: .25rem .3rem .25rem 0; }
+.studio-tools__frame { display: block; width: 100%; height: min(72vh, 900px); min-height: 420px; overflow: hidden; resize: vertical; border: 1px solid var(--border-color); border-radius: 8px; background: #fff; }
+.studio-tools__frame > div { width: 100%; height: 100%; }
+.studio-tools__file { margin: .75rem 0; width: min(100%, 28rem); }
+.studio-tools__error { color: var(--danger); }
+@media (max-width: 720px) {
+  .studio-tools__stage { width: 100%; }
+  .studio-tools .studio-tools__resize { display: none; }
+  .studio-tools__frame { min-height: 65vh; }
+}

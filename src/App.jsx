@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { StudioControl } from './components/StudioControl';
+import { EditorStudio, editorToolFromLocation } from './studio/EditorStudio';
 import { clearLegacyAdminSession, hasAdminCallback } from './lib/controlAuth';
 import { GpaCalculator } from './components/GpaCalculator';
 import { LandingPage } from './components/LandingPage';
@@ -13,7 +14,8 @@ import { recordQuizAttempt, reviewFlashcard, saveNote, toggleBookmark, toggleMod
 const getInitialTheme = () => window.localStorage.getItem('ag-project-theme') || 'light';
 
 export default function App() {
-  const [view, setView] = useState(() => hasAdminCallback() ? 'admin' : 'home');
+  const [tool, setTool] = useState(editorToolFromLocation);
+  const [view, setView] = useState(() => hasAdminCallback() ? 'admin' : editorToolFromLocation() ? 'editor' : 'home');
   const [subjects, setSubjects] = useState(() => normalizeSubjects(SUBJECTS));
   const [selectedSubject, setSelectedSubject] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -35,7 +37,40 @@ export default function App() {
     window.localStorage.setItem('ag-project-theme', theme);
   }, [theme]);
 
+  const clearEditorLocation = () => {
+    if (!editorToolFromLocation()) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('studio');
+    url.searchParams.delete('canva');
+    window.history.replaceState(null, '', url);
+  };
+
+  const openEditor = (name) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('studio', name);
+    url.searchParams.delete('canva');
+    if (url.href !== window.location.href) window.history.pushState(null, '', url);
+    setTool(name);
+    setView('editor');
+    setSelectedSubject(null);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0 });
+  };
+
+  useEffect(() => {
+    const sync = () => {
+      const currentTool = editorToolFromLocation();
+      setTool(currentTool);
+      setView(currentTool ? 'editor' : 'home');
+      setSelectedSubject(null);
+      setMobileMenuOpen(false);
+    };
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, []);
+
   const chooseSubject = (subjectId) => {
+    clearEditorLocation();
     setView('study');
     setSelectedSubject(subjectId);
     setMobileMenuOpen(false);
@@ -43,6 +78,7 @@ export default function App() {
   };
 
   const goHome = () => {
+    clearEditorLocation();
     setView('home');
     setSelectedSubject(null);
     setMobileMenuOpen(false);
@@ -50,6 +86,7 @@ export default function App() {
   };
 
   const openGpa = () => {
+    clearEditorLocation();
     setView('gpa');
     setSelectedSubject(null);
     setMobileMenuOpen(false);
@@ -57,6 +94,7 @@ export default function App() {
   };
 
   const openAdministrator = () => {
+    clearEditorLocation();
     setView('admin');
     setSelectedSubject(null);
     setMobileMenuOpen(false);
@@ -77,6 +115,8 @@ export default function App() {
         onHome={goHome}
         activeView={view}
         onOpenGpa={openGpa}
+        activeEditor={view === 'editor' ? tool : ''}
+        onOpenEditor={openEditor}
         onOpenAdministrator={openAdministrator}
         mobileOpen={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
@@ -84,6 +124,7 @@ export default function App() {
         onThemeToggle={() => setTheme((current) => current === 'light' ? 'dark' : 'light')}
       />
       <div className="app-content">
+        {view === 'editor' && tool ? <EditorStudio tool={tool} subjects={subjects} onChoose={openEditor} onOpenMenu={() => setMobileMenuOpen(true)} /> : null}
         {view === 'gpa' ? <GpaCalculator onOpenMenu={() => setMobileMenuOpen(true)} /> : null}
         {view === 'admin' ? <StudioControl subjects={subjects} onPublished={handlePublished} onClose={goHome} onOpenMenu={() => setMobileMenuOpen(true)} /> : null}
         {view === 'study' && subject ? (

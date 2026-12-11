@@ -1,5 +1,6 @@
 import { getSubjectProgress } from '../lib/studyProfile';
 import { ProgressRing } from './ProgressRing';
+import { studioTools } from '../studio/EditorStudio';
 
 function SubjectButton({ subject, selectedSubject, profile, onSelect }) {
   const progress = getSubjectProgress(profile, subject);
@@ -22,7 +23,7 @@ function SubjectButton({ subject, selectedSubject, profile, onSelect }) {
   );
 }
 
-export function Sidebar({ subjects, selectedSubject, profile, onSelect, onHome, activeView, onOpenGpa, onOpenAdministrator, mobileOpen, onClose, theme, onThemeToggle }) {
+export function Sidebar({ subjects, selectedSubject, profile, onSelect, onHome, activeView, onOpenGpa, activeEditor, onOpenEditor, onOpenAdministrator, mobileOpen, onClose, theme, onThemeToggle }) {
   return (
     <>
       <button className={`sidebar-backdrop ${mobileOpen ? 'sidebar-backdrop--visible' : ''}`} aria-label="Close subject menu" onClick={onClose} />
@@ -48,6 +49,10 @@ export function Sidebar({ subjects, selectedSubject, profile, onSelect, onHome, 
 
         <div className="sidebar__tools">
           <span className="eyebrow">Study tools</span>
+          {Object.entries(studioTools).map(([id, item]) => <button type="button" key={id}
+            aria-current={activeEditor === id ? 'page' : undefined}
+            className={`sidebar-tool-button ${activeEditor === id ? 'sidebar-tool-button--active' : ''}`}
+            onClick={() => onOpenEditor(id)}><span aria-hidden="true">{id === 'word' ? '▤' : id === 'powerpoint' ? '▣' : '◇'}</span><strong>{item.label}</strong></button>)}
           <button type="button" className={`sidebar-tool-button ${activeView === 'gpa' ? 'sidebar-tool-button--active' : ''}`} onClick={onOpenGpa}><span aria-hidden="true">Σ</span><span><strong>GPA Calculator</strong><small>Terms, targets, projections</small></span></button>
         </div>
 

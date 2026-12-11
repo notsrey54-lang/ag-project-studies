@@ -56,3 +56,20 @@ Netlify remains the website host and handles code deployments from GitHub. Supab
 <!-- TASKPLANNER:ATTRIBUTION:START -->
 This project uses [TaskPlanner](https://github.com/smekai/taskplanner) for task planning.
 <!-- TASKPLANNER:ATTRIBUTION:END -->
+## Editor integrations
+
+Word documents, PowerPoint slides and Canva designs have independent views. The DOCX and PPTX download templates are generated in the browser.
+
+### ONLYOFFICE Docs
+
+The in-app editor uses the ONLYOFFICE Docs API. The Docs server must run under the studio operator's control. The Netlify frontend remains separate. The `infra/onlyoffice.compose.yml` definition runs Document Server behind a TLS reverse proxy on a host with suitable memory, disk and CPU. Set `ONLYOFFICE_IMAGE` to a reviewed release digest for production and keep JWT enabled. Supply fonts for which you have a server-use licence and test representative files before promising a formatting match.
+
+Deploy the `studio-office` Edge Function and create a private Supabase Storage bucket named `studio-office-files`. Set `ONLYOFFICE_DOCS_URL`, `ONLYOFFICE_JWT_SECRET`, and an independent `STUDIO_OFFICE_TICKET_SECRET` in the Edge Function's secrets. Use the same JWT secret on the Document Server. Use a public HTTPS origin for the Docs URL, such as the URL configured at the operator's reverse proxy. The Docs server must be able to fetch the signed Supabase source URLs and make the signed callback. Configure an appropriate retention policy before enabling production uploads.
+
+The toolbar in ONLYOFFICE handles actual editing and presentation actions, including the vendor's own download-as and PDF support. Unguessable signed URLs protect individual copies. Open supports DOCX and PPTX files up to 10 MB. Server processing means the files are shared with the operator's Office server while editing. Public third-party demo servers must not be used for student work.
+
+### Canva
+
+Canva provides official embeds for in-app previews and opens the editable design using a Canva edit URL. Canva embeds can expose public designs, so use sharing settings appropriate to the material. The Canva Button for inline editing was sunset outside China.
+
+Canva Connect is enabled only when `CANVA_CLIENT_ID`, `CANVA_CLIENT_SECRET`, and `CANVA_SESSION_SECRET` are configured in Netlify. Register the exact redirect `https://ag-study-studioo.netlify.app/.netlify/functions/canva?action=callback` and enable `design:meta:read`, `design:content:read`, `design:content:write`, and `brandtemplate:content:read`. Canva's public integration process applies. Connect actions operate on a signed-in user's Canva account and some actions require eligible plans. Autofill sends numbered placeholders and never reads local documents or names.

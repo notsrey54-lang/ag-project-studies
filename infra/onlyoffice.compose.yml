@@ -1,0 +1,20 @@
+services:
+  onlyoffice:
+    image: ${ONLYOFFICE_IMAGE:-onlyoffice/documentserver:latest}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    environment:
+      JWT_ENABLED: "true"
+      JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:?Set a strong JWT secret}
+      JWT_HEADER: Authorization
+      ALLOW_PRIVATE_IP_ADDRESS: "false"
+      ALLOW_META_IP_ADDRESS: "false"
+    volumes:
+      - document_data:/var/www/onlyoffice/Data
+      - document_lib:/var/lib/onlyoffice
+      - document_db:/var/lib/postgresql
+volumes:
+  document_data:
+  document_lib:
+  document_db:
