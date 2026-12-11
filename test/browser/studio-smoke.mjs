@@ -7,7 +7,6 @@ const base = 'http://127.0.0.1:4173';
 const consoleErrors = [];
 page.on('pageerror', (error) => consoleErrors.push(error.message));
 await page.route('**/rest/v1/cms_public_subjects?*', (route) => route.fulfill({ json: [] }));
-await page.route('**/.netlify/functions/canva', (route) => route.fulfill({ json: { available: false, connected: false } }));
 
 try {
   await page.goto(base);
@@ -45,26 +44,30 @@ try {
   assert.equal(verification.auth_code, 'fixture-code');
   assert.match(verification.code_verifier, /^[a-zA-Z0-9_-]{43}$/);
 
-  for (const [name, app] of [['Word', 'word'], ['PowerPoint', 'powerpoint'], ['Excel', 'excel']]) {
-    const link = page.getByRole('link', { name, exact: true });
-    assert.equal(await link.getAttribute('href'), `https://${app}.new/`);
-    assert.equal(await link.getAttribute('target'), '_blank');
-  }
+  const start = page.context().pages().length;
+  await page.getByRole('button', { name: 'Documents' }).click();
+  const document = page.getByRole('textbox', { name: 'Document body' });
+  await document.fill('Week one study notes');
+  await page.getByRole('button', { name: 'Save workspace' }).click();
+  await page.getByText('Saved on this device.').waitFor();
+  await page.reload();
+  await page.getByText('Week one study notes', { exact: true }).waitFor();
 
-  await page.goto(`${base}/?studio=canva`);
-  await page.getByRole('heading', { name: 'Canva designs' }).waitFor();
-  const embed = page.getByLabel('Canva embed link');
-  await embed.fill('https://example.com/design/Test/view');
-  await page.getByRole('button', { name: 'Show preview' }).click();
-  await page.getByRole('alert').waitFor();
-  assert.match(await page.getByRole('alert').textContent(), /Paste the Canva view link/);
-  assert.equal(await page.locator('iframe').count(), 0);
-  await page.route('https://www.canva.com/**', (route) => route.fulfill({ body: 'Canva preview fixture' }));
-  await embed.fill('https://www.canva.com/design/Test/ShareToken/view');
-  await page.getByRole('button', { name: 'Show preview' }).click();
-  const preview = page.getByTitle('Canva design preview');
-  await preview.waitFor();
-  assert.equal(await preview.getAttribute('src'), 'https://www.canva.com/design/Test/ShareToken/view?embed=');
+  for (const [label, region, key] of [
+    ['Presentations', 'Presentation editor', 'powerpoint'],
+    ['Spreadsheets', 'Spreadsheet editor', 'excel'],
+    ['Design canvas', 'Design editor', 'canva'],
+  ]) {
+    await page.getByRole('link', { name: label, exact: true }).click();
+    const workspace = page.getByRole('region', { name: region });
+    await workspace.waitFor();
+    const save = workspace.getByRole('button', { name: 'Save workspace' });
+    await save.click({ timeout: 40000 });
+    await workspace.getByText('Saved on this device.').waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('studio'), key);
+    assert.equal(await workspace.getByRole('button', { name: /download/i }).count(), 0);
+  }
+  assert.equal(page.context().pages().length, start);
   assert.deepEqual(consoleErrors, []);
 } finally {
   await browser.close();

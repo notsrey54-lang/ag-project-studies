@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { readBranding } from '../lib/branding';
-import { OfficeWorkspace, microsoftOfficeUrl } from './OfficeWorkspace';
-import { CanvaWorkspace } from './CanvaWorkspace';
+import { EmbeddedWorkspace } from './EmbeddedWorkspace';
 import './editor-studio.css';
 
 export const studioTools = {
-  word: { label: 'Word', microsoft: 'https://word.new/' },
-  powerpoint: { label: 'PowerPoint', microsoft: 'https://powerpoint.new/' },
-  excel: { label: 'Excel', microsoft: 'https://excel.new/' },
-  canva: { label: 'Canva designs' },
+  word: { label: 'Documents' },
+  powerpoint: { label: 'Presentations' },
+  excel: { label: 'Spreadsheets' },
+  canva: { label: 'Design canvas' },
 };
 
 export function editorToolFromLocation() {
@@ -34,11 +33,10 @@ export function EditorStudio({ tool, subjects, onChoose, onOpenMenu }) {
       </div>
       <nav className="studio-tools__row" aria-label="Study Studio editors">
         {Object.entries(studioTools).map(([id, item]) => <a className="secondary-button" key={id}
-          href={item.microsoft ? microsoftOfficeUrl(id, item.microsoft) : `?studio=${id}`}
-          target={item.microsoft ? '_blank' : undefined} rel={item.microsoft ? 'noopener' : undefined}
+          href={`?studio=${id}`}
           aria-current={tool === id ? 'page' : undefined}
           onClick={(event) => {
-            if (item.microsoft || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             onChoose(id);
           }}>{item.label}</a>)}
@@ -53,7 +51,7 @@ export function EditorStudio({ tool, subjects, onChoose, onOpenMenu }) {
     </div>
     <div className="studio-tools__stage" style={{ '--studio-width': `${width}%` }}>
       {branding.background ? <img className="studio-tools__background" src={branding.background} alt="" /> : null}
-      {toolInfo.microsoft ? <OfficeWorkspace key={tool} application={tool} label={toolInfo.label} shortcut={toolInfo.microsoft} /> : <CanvaWorkspace />}
+      {<EmbeddedWorkspace key={tool} tool={tool} />}
     </div>
   </main>;
 }

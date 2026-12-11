@@ -56,18 +56,13 @@ Netlify remains the website host and handles code deployments from GitHub. Supab
 <!-- TASKPLANNER:ATTRIBUTION:START -->
 This project uses [TaskPlanner](https://github.com/smekai/taskplanner) for task planning.
 <!-- TASKPLANNER:ATTRIBUTION:END -->
-## Editor integrations
+## Embedded study editors
 
-### Microsoft 365 for the web
+The four editors open inside Study Studio and use browser storage. Select **Save workspace** to keep the current workspace for that editor on this device. Each workspace is specific to the browser profile.
 
-Word, PowerPoint, and Excel launch Microsoft’s actual browser editors. In the default deployment, the navigation opens Microsoft’s official new-file shortcuts directly. Users sign in and work in Microsoft 365, with files saved in OneDrive.
+- Documents use [Tiptap](https://github.com/ueberdosis/tiptap) for rich text, lists, tables, and images.
+- Presentations use [BetterOffice](https://github.com/openooxml/betteroffice) for slide editing and slideshow playback.
+- Spreadsheets use [Univer](https://github.com/dream-num/univer) for workbook editing and formulas.
+- The design canvas uses [Excalidraw](https://github.com/excalidraw/excalidraw) for freeform diagrams and graphics. Its fonts are served from the site.
 
-For direct Graph-backed creation, register a Web application in Microsoft Entra that supports the intended Microsoft 365 and personal accounts. Register ${callback} as the Web redirect URI and grant the delegated Microsoft Graph permission `Files.ReadWrite`. Set `MS_OFFICE_CLIENT_ID`, `MS_OFFICE_CLIENT_SECRET`, and an independent `MS_OFFICE_STATE_SECRET` of at least 32 characters for Netlify Functions, and set `VITE_MS_OFFICE_GRAPH=true` for the Netlify build after verifying the registration. The function uses OAuth authorization code with PKCE, creates a blank file in the user's OneDrive and opens the returned Microsoft file URL. Graph access tokens stay on the server and are discarded after creation.
-
-Microsoft’s public Office viewer provides read-only embeds. Production inline editing through Microsoft 365 for the web is a separate WOPI integration for approved Cloud Storage Partner Program members.
-
-### Canva
-
-Canva provides official embeds for in-app previews and opens the editable design using a Canva edit URL. Canva embeds can expose public designs, so use sharing settings appropriate to the material. The Canva Button for inline editing was sunset outside China.
-
-Canva Connect is enabled only when `CANVA_CLIENT_ID`, `CANVA_CLIENT_SECRET`, and `CANVA_SESSION_SECRET` are configured in Netlify. Register the exact redirect `https://ag-study-studioo.netlify.app/.netlify/functions/canva?action=callback` and enable `design:meta:read`, `design:content:read`, `design:content:write`, and `brandtemplate:content:read`. Canva's public integration process applies. Connect actions operate on a signed-in user's Canva account and some actions require eligible plans. Autofill sends numbered placeholders and never reads local documents or names.
+Study Studio provides its own toolbar and relies on each editor's supported feature set.

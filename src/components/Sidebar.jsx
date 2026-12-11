@@ -1,6 +1,5 @@
 import { getSubjectProgress } from '../lib/studyProfile';
 import { ProgressRing } from './ProgressRing';
-import { microsoftOfficeUrl } from '../studio/OfficeWorkspace';
 import { studioTools } from '../studio/EditorStudio';
 
 function SubjectButton({ subject, selectedSubject, profile, onSelect }) {
@@ -50,13 +49,10 @@ export function Sidebar({ subjects, selectedSubject, profile, onSelect, onHome, 
 
         <div className="sidebar__tools">
           <span className="eyebrow">Study tools</span>
-          {Object.entries(studioTools).map(([id, item]) => item.microsoft ? (
-            <a key={id} className="sidebar-tool-button" style={{ textDecoration: 'none' }}
-              href={microsoftOfficeUrl(id, item.microsoft)} target="_blank" rel="noopener"><span aria-hidden="true">{id === 'word' ? '▤' : id === 'powerpoint' ? '▣' : '▦'}</span><strong>{item.label}</strong></a>
-          ) : <button type="button" key={id}
+          {Object.entries(studioTools).map(([id, item]) => <button type="button" key={id}
             aria-current={activeEditor === id ? 'page' : undefined}
             className={`sidebar-tool-button ${activeEditor === id ? 'sidebar-tool-button--active' : ''}`}
-            onClick={() => onOpenEditor(id)}><span aria-hidden="true">{id === 'word' ? '▤' : id === 'powerpoint' ? '▣' : '◇'}</span><strong>{item.label}</strong></button>)}
+            onClick={() => onOpenEditor(id)}><span aria-hidden="true">{id === 'word' ? '▤' : id === 'powerpoint' ? '▣' : id === 'excel' ? '▦' : '◇'}</span><strong>{item.label}</strong></button>)}
           <button type="button" className={`sidebar-tool-button ${activeView === 'gpa' ? 'sidebar-tool-button--active' : ''}`} onClick={onOpenGpa}><span aria-hidden="true">Σ</span><span><strong>GPA Calculator</strong><small>Terms, targets, projections</small></span></button>
         </div>
 
