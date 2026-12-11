@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ acceptDownloads: true });
-const base = 'http://127.0.0.1:4173';
+const base = process.env.STUDIO_TEST_URL || 'http://127.0.0.1:4173';
 const consoleErrors = [];
 page.on('pageerror', (error) => consoleErrors.push(error.message));
 await page.route('**/rest/v1/cms_public_subjects?*', (route) => route.fulfill({ json: [] }));
 
 try {
-  await page.goto(base);
+  const target = new URL(base);
+  if (process.env.STUDIO_TEST_URL) target.searchParams.set('rev', process.env.GITHUB_SHA);
+  await page.goto(target.href);
   await page.getByRole('button', { name: /Control panel/ }).click();
   await page.getByRole('heading', { name: 'Administrator sign-in' }).waitFor();
   assert.equal(await page.getByLabel('Email address').count(), 1);
