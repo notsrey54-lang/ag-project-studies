@@ -52,6 +52,17 @@ try {
   assert.match(await document.textContent(), /Week one study notes/);
   await page.getByRole('button', { name: 'Save workspace' }).click();
   await page.getByText('Saved on this device.').waitFor();
+  const snapshot = await page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('ag-study-studio-editors', 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const record = db.transaction('workspaces').objectStore('workspaces').get('word');
+      record.onsuccess = () => { resolve(record.result); db.close(); };
+      record.onerror = () => reject(record.error);
+    };
+  }));
+  assert.match(String(snapshot), /Week one study notes/);
   await page.reload();
   await page.getByRole('textbox', { name: 'Document body' }).waitFor();
   assert.match(await page.getByRole('textbox', { name: 'Document body' }).textContent(), /Week one study notes/);

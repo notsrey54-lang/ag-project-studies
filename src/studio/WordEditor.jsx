@@ -17,9 +17,11 @@ const sizes = [10, 11, 12, 14, 16, 18, 24, 32, 48];
 
 export default function WordEditor({ initial, onSave }) {
   const imageInput = useRef(null);
+  const content = useRef(initial || '<p></p>');
   const [notice, setNotice] = useState('');
   const editor = useEditor({
-    extensions, content: initial || '<p></p>',
+    extensions, content: content.current,
+    onUpdate: ({ editor: current }) => { content.current = current.getHTML(); },
     editorProps: { attributes: { class: 'embedded-page', 'aria-label': 'Document body', role: 'textbox', 'aria-multiline': 'true' } },
   });
   const selected = useEditorState({
@@ -48,7 +50,7 @@ export default function WordEditor({ initial, onSave }) {
     read.readAsDataURL(file);
   }
   return <section aria-label="Document editor">
-    <EditorRibbon onSave={() => onSave(editor.getJSON())}>
+    <EditorRibbon onSave={() => onSave(content.current)}>
       <div className="embedded-ribbon__group">
         <button type="button" onClick={() => edit().undo().run()}>Undo</button>
         <button type="button" onClick={() => edit().redo().run()}>Redo</button>
