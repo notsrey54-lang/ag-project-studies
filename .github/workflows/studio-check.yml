@@ -51,13 +51,12 @@ jobs:
             sleep 15
           done
           exit 1
-      - name: Verify Microsoft editor launch endpoints
+      - name: Verify published Microsoft editor destinations
         run: |
           studio_url=https://ag-study-studioo.netlify.app
+          curl -fsS --max-time 15 "$studio_url/" -o /tmp/ag-studio-index.html
+          script=$(node -e 'const html = require("node:fs").readFileSync("/tmp/ag-studio-index.html", "utf8"); const match = html.match(/src="(\/assets\/[^"]+\.js)"/); if (!match) process.exit(1); process.stdout.write(match[1]);')
+          curl -fsS --max-time 15 "$studio_url$script" -o /tmp/ag-studio-app.js
           for app in word powerpoint excel; do
-            target=$(curl -fsS --max-time 15 -o /dev/null -w '%{redirect_url}' "$studio_url/.netlify/functions/microsoft-office?app=$app")
-            case "$target" in
-              "https://$app.new/"|https://login.microsoftonline.com/common/oauth2/v2.0/authorize\?*) ;;
-              *) echo "Unexpected Microsoft destination for $app"; exit 1 ;;
-            esac
+            grep -Fq "https://$app.new/" /tmp/ag-studio-app.js
           done

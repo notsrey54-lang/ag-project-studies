@@ -34,7 +34,7 @@ export function EditorStudio({ tool, subjects, onChoose, onOpenMenu }) {
       </div>
       <nav className="studio-tools__row" aria-label="Study Studio editors">
         {Object.entries(studioTools).map(([id, item]) => <a className="secondary-button" key={id}
-          href={item.microsoft ? microsoftOfficeUrl(id) : `?studio=${id}`}
+          href={item.microsoft ? microsoftOfficeUrl(id, item.microsoft) : `?studio=${id}`}
           target={item.microsoft ? '_blank' : undefined} rel={item.microsoft ? 'noopener' : undefined}
           aria-current={tool === id ? 'page' : undefined}
           onClick={(event) => {

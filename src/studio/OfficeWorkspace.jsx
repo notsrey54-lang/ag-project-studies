@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
 
-export const microsoftOfficeUrl = (app) => `/.netlify/functions/microsoft-office?app=${app}`;
+export const microsoftOfficeUrl = (app, officialUrl) => import.meta.env.VITE_MS_OFFICE_GRAPH === 'true'
+  ? `/.netlify/functions/microsoft-office?app=${app}`
+  : officialUrl;
 
 export function OfficeWorkspace({ application, shortcut, label }) {
   const error = new URLSearchParams(window.location.search).get('office');
-  const url = microsoftOfficeUrl(application);
+  const url = microsoftOfficeUrl(application, shortcut);
 
   useEffect(() => {
     // Send bookmarks for the retired Studio pages straight to the real editor.

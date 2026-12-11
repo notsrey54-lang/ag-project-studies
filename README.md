@@ -60,9 +60,9 @@ This project uses [TaskPlanner](https://github.com/smekai/taskplanner) for task 
 
 ### Microsoft 365 for the web
 
-Word, PowerPoint, and Excel launch Microsoft’s actual browser editors. In the default deployment, the launch function opens Microsoft’s official new-file shortcuts. Users sign in and work in Microsoft 365, with files saved in OneDrive.
+Word, PowerPoint, and Excel launch Microsoft’s actual browser editors. In the default deployment, the navigation opens Microsoft’s official new-file shortcuts directly. Users sign in and work in Microsoft 365, with files saved in OneDrive.
 
-For direct Graph-backed creation, register a Web application in Microsoft Entra that supports the intended Microsoft 365 and personal accounts. Register ${callback} as the Web redirect URI and grant the delegated Microsoft Graph permission `Files.ReadWrite`. Set `MS_OFFICE_CLIENT_ID`, `MS_OFFICE_CLIENT_SECRET`, and an independent `MS_OFFICE_STATE_SECRET` of at least 32 characters for Netlify Functions. The function uses OAuth authorization code with PKCE, creates a blank file in the user's OneDrive and opens the returned Microsoft file URL. Graph access tokens stay on the server and are discarded after creation.
+For direct Graph-backed creation, register a Web application in Microsoft Entra that supports the intended Microsoft 365 and personal accounts. Register ${callback} as the Web redirect URI and grant the delegated Microsoft Graph permission `Files.ReadWrite`. Set `MS_OFFICE_CLIENT_ID`, `MS_OFFICE_CLIENT_SECRET`, and an independent `MS_OFFICE_STATE_SECRET` of at least 32 characters for Netlify Functions, and set `VITE_MS_OFFICE_GRAPH=true` for the Netlify build after verifying the registration. The function uses OAuth authorization code with PKCE, creates a blank file in the user's OneDrive and opens the returned Microsoft file URL. Graph access tokens stay on the server and are discarded after creation.
 
 Microsoft’s public Office viewer provides read-only embeds. Production inline editing through Microsoft 365 for the web is a separate WOPI integration for approved Cloud Storage Partner Program members.
 
