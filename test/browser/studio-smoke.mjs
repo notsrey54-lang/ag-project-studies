@@ -17,6 +17,35 @@ try {
   assert.equal(await page.getByLabel('Email address').count(), 1);
   assert.equal(await page.locator('input[type=password]').count(), 0);
 
+  let verification;
+  await page.route('**/auth/v1/token?grant_type=pkce', async (route) => {
+    verification = route.request().postDataJSON();
+    await route.fulfill({ json: { access_token: 'fixture', refresh_token: 'refresh', expires_in: 3600 } });
+  });
+  await page.route('**/functions/v1/content-publish', (route) => {
+    const { action } = route.request().postDataJSON();
+    return route.fulfill({ json: {
+      send_sign_in: { ok: true },
+      session: { email: 'owner@example.com' },
+      load_catalog: { subjects: [] },
+      load_draft: { draft: null },
+    }[action] });
+  });
+  await page.getByLabel('Email address').fill('owner@example.com');
+  await page.getByRole('button', { name: 'Send sign-in link' }).click();
+  await page.getByText(/Check your email/).waitFor();
+  await page.getByText('Sign-in link opened localhost', { exact: true }).click();
+  const address = page.getByLabel('Address from the error page');
+  await address.fill('https://example.com/?code=invalid-origin');
+  await page.getByRole('button', { name: 'Complete sign-in' }).click();
+  await page.getByRole('alert').waitFor();
+  assert.equal(verification, undefined);
+  await address.fill('http://localhost:3000/?code=fixture-code');
+  await page.getByRole('button', { name: 'Complete sign-in' }).click();
+  await page.getByRole('button', { name: 'Publish catalog' }).waitFor();
+  assert.equal(verification.auth_code, 'fixture-code');
+  assert.match(verification.code_verifier, /^[a-zA-Z0-9_-]{43}$/);
+
   await page.getByRole('button', { name: 'Word documents' }).click();
   await page.getByRole('heading', { name: 'Word documents' }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('studio'), 'word');

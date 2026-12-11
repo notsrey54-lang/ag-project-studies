@@ -6,7 +6,7 @@ import {
   createBlankResource, createBlankSubject, loadContentDraft, normalizeSubjects,
   saveContentDraft, clearContentDraft, validateContentSubjects,
 } from '../lib/contentLibrary';
-import { adminRequest, loadAdminSession, sendAdminLink, signOutAdmin } from '../lib/controlAuth';
+import { adminRequest, loadAdminSession, recoverAdminSignIn, sendAdminLink, signOutAdmin } from '../lib/controlAuth';
 import { brandingAsset, readBranding } from '../lib/branding';
 import './studio-control.css';
 
@@ -118,9 +118,10 @@ function Branding({ subject, update, run, busy }) {
   </section>;
 }
 
-function SignIn({ error }) {
+function SignIn({ error, onRecovered }) {
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
+  const [callbackAddress, setCallbackAddress] = useState('');
   const [failure, setFailure] = useState(error || '');
   const [busy, setBusy] = useState(false);
   async function submit(event) {
@@ -130,24 +131,50 @@ function SignIn({ error }) {
     setMessage('');
     try {
       await sendAdminLink(email);
-      setMessage('Check your email for a sign-in link. Open it in this browser.');
+      setMessage('Check your email for a sign-in link. Open it in this browser. If it opens localhost, use the recovery option below.');
     } catch (signInError) {
       setFailure(signInError.message);
     } finally {
       setBusy(false);
     }
   }
-  return <form className="control-login" onSubmit={submit}>
+  async function recover(event) {
+    event.preventDefault();
+    setFailure('');
+    setBusy(true);
+    try {
+      await recoverAdminSignIn(callbackAddress);
+      setCallbackAddress('');
+      onRecovered();
+    } catch (recoveryError) {
+      setFailure(recoveryError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <section className="control-login">
+    <form className="control-login-form" onSubmit={submit}>
     <h2>Administrator sign-in</h2>
     <label>Email address<input autoComplete="email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
     <button className="primary-button" disabled={busy}>{busy ? 'Sending…' : 'Send sign-in link'}</button>
+    </form>
     {message ? <p role="status">{message}</p> : null}
+    <details className="control-item">
+      <summary>Sign-in link opened localhost</summary>
+      <p>Copy the full address from the error page and paste it here in the browser that requested the email.</p>
+      <form className="control-login-form" onSubmit={recover}>
+        <label>Address from the error page<input type="url" required autoComplete="off" spellCheck={false}
+          value={callbackAddress} onChange={(event) => setCallbackAddress(event.target.value)} /></label>
+        <button className="secondary-button" disabled={busy}>Complete sign-in</button>
+      </form>
+    </details>
     {failure ? <p className="control-error" role="alert">{failure}</p> : null}
-  </form>;
+  </section>;
 }
 
 export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
   const [access, setAccess] = useState({ loading: true });
+  const [signInAttempt, setSignInAttempt] = useState(0);
   const [catalog, setCatalog] = useState([]);
   const [selectedId, select] = useState('');
   const [section, setSection] = useState('subject');
@@ -179,7 +206,7 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
     return () => { active = false; };
     // The initial subject list is a fallback for built-in subjects omitted by the server.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [signInAttempt]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -282,7 +309,10 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
       <button type="button" className="secondary-button" onClick={onClose}>Back to study studio</button>
     </header>
     {access.loading ? <p role="status">Checking administrator access…</p> : null}
-    {!access.loading && !access.email ? <SignIn key={access.error} error={access.error} /> : null}
+    {!access.loading && !access.email ? <SignIn key={access.error} error={access.error} onRecovered={() => {
+      setAccess({ loading: true });
+      setSignInAttempt((attempt) => attempt + 1);
+    }} /> : null}
     {access.email ? <>
       <div className="control-row">
         <span>{access.email}</span>

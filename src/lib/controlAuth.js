@@ -79,6 +79,16 @@ async function accessToken() {
   return refreshing;
 }
 
+export async function recoverAdminSignIn(address) {
+  let url;
+  try { url = new URL(address.trim()); } catch { /* The form reports invalid addresses below. */ }
+  if (!url || !['http://localhost:3000', window.location.origin].includes(url.origin)
+      || url.username || url.password || url.pathname !== '/' || !url.searchParams.has('code')) {
+    throw new Error('Copy the full address after opening your latest sign-in email. The address must include the sign-in code.');
+  }
+  await exchangeAdminCode(url.searchParams.get('code'));
+}
+
 async function exchangeCallback() {
   const url = new URL(window.location.href);
   const code = url.searchParams.get('code');
@@ -86,6 +96,10 @@ async function exchangeCallback() {
   for (const parameter of ['code', 'error', 'error_code', 'error_description']) url.searchParams.delete(parameter);
   history.replaceState(history.state, '', url);
   if (callbackError) throw new Error('This sign-in link is no longer valid. Request a new link.');
+  await exchangeAdminCode(code);
+}
+
+async function exchangeAdminCode(code) {
   let attempt;
   try { attempt = JSON.parse(window.localStorage.getItem(VERIFIER)); } catch { /* invalid sign-in state */ }
   if (!code || !attempt?.verifier || Date.now() - attempt.issuedAt > 60 * 60_000) {
@@ -94,8 +108,8 @@ async function exchangeCallback() {
   const session = await request('/auth/v1/token?grant_type=pkce', {
     body: { auth_code: code, code_verifier: attempt.verifier },
   });
-  window.localStorage.removeItem(VERIFIER);
   saveSession(session);
+  window.localStorage.removeItem(VERIFIER);
 }
 
 export function loadAdminSession() {
