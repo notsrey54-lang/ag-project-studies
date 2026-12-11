@@ -47,11 +47,14 @@ try {
   const start = page.context().pages().length;
   await page.getByRole('button', { name: 'Documents' }).click();
   const document = page.getByRole('textbox', { name: 'Document body' });
-  await document.fill('Week one study notes');
+  await document.click();
+  await document.pressSequentially('Week one study notes');
+  assert.match(await document.textContent(), /Week one study notes/);
   await page.getByRole('button', { name: 'Save workspace' }).click();
   await page.getByText('Saved on this device.').waitFor();
   await page.reload();
-  await page.getByText('Week one study notes', { exact: true }).waitFor();
+  await page.getByRole('textbox', { name: 'Document body' }).waitFor();
+  assert.match(await page.getByRole('textbox', { name: 'Document body' }).textContent(), /Week one study notes/);
 
   for (const [label, region, key] of [
     ['Presentations', 'Presentation editor', 'powerpoint'],
@@ -69,6 +72,9 @@ try {
   }
   assert.equal(page.context().pages().length, start);
   assert.deepEqual(consoleErrors, []);
+} catch (error) {
+  console.error('Studio smoke test failed', page.url(), consoleErrors, (await page.locator('main').innerText().catch(() => '')).slice(0, 3000));
+  throw error;
 } finally {
   await browser.close();
 }
