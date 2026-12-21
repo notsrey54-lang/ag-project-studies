@@ -88,11 +88,30 @@ jobs:
           curl -fsS --max-time 20 "$PROJECT_URL/rest/v1/cms_public_subjects?select=*&limit=100" -H "apikey: $key" -o /tmp/studio-live-subjects.json
           node -e 'const r = require("/tmp/studio-live-subjects.json"); if (!Array.isArray(r)) throw Error("Invalid public subject response"); console.log("Public CMS rows:", r.length)'
           curl -fsS --max-time 20 "$PROJECT_URL/auth/v1/settings" -H "apikey: $key" -o /tmp/studio-auth-settings.json
-          node -e 'const r = require("/tmp/studio-auth-settings.json"); console.log(JSON.stringify({disable_signup:r.disable_signup,anonymous:r.external?.anonymous,email:r.external?.email,github:r.external?.github},null,2))'
+          node -e 'const r = require("/tmp/studio-auth-settings.json"); console.log(JSON.stringify({disable_signup:r.disable_signup,anonymous:r.external?.anonymous_users,autoconfirm:r.mailer_autoconfirm,email:r.external?.email,github:r.external?.github},null,2))'
           status=$(curl -sS --max-time 20 -o /tmp/studio-legacy-session.json -w '%{http_code}' "$STUDIO_TEST_URL/.netlify/functions/auth?action=session")
           echo "Legacy session endpoint HTTP status: $status"
           status=$(curl -sS --max-time 20 -o /tmp/studio-legacy-data.json -w '%{http_code}' "$STUDIO_TEST_URL/.netlify/functions/study-data")
           echo "Unauthenticated legacy data endpoint HTTP status: $status"
+          node --input-type=module <<'NODE'
+          import { createHash } from 'node:crypto'
+          import assert from 'node:assert/strict'
+          const url=process.env.STUDIO_TEST_URL, project=process.env.PROJECT_URL
+          for(const path of ['/.netlify/identity/settings','/.netlify/functions/auth?action=login','/buc111-legacy.html']){
+            const res=await fetch(url+path,{redirect:'manual'})
+            const dest=new URL(res.headers.get('location')||'/',url)
+            console.log('Baseline',path,res.status,res.headers.get('content-type'),dest.hostname,dest.searchParams.get('sync'))
+          }
+          for(const [name,expected] of [['a4d66931-78a6-4b28-be9a-929f5b12f146-Screenshot-2026-09-04-204546.png','52ba41d656f4edb4d8867a495998e42a'],['3b21279e-a952-407b-8aba-4196cdcbc8aa-Screenshot-2026-09-03-090247.png','a3472a94abc9d9d602a6b22e0dc05d77']]){
+            const res=await fetch(project+'/storage/v1/object/public/ag-study-assets/studio/'+name)
+            assert.ok(res.ok)
+            const bytes=Buffer.from(await res.arrayBuffer())
+            assert.equal(createHash('md5').update(bytes).digest('hex'),expected)
+            console.log('Storage verified',bytes.length,createHash('sha256').update(bytes).digest('hex'))
+          }
+          const office=await fetch(project+'/functions/v1/studio-office?action=status')
+          console.log('Office endpoint',office.status,(await office.json()).available)
+          NODE
       - name: Install browser test dependencies
         run: |
           npm ci --no-audit --no-fund
