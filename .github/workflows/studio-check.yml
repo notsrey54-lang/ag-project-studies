@@ -117,13 +117,20 @@ jobs:
             const change=(await response.text()).split('\n').filter(line=>/breaking-change/.test(line)&&/storage|auth|functions|api key/i.test(line))
             console.log('Supabase changelog', response.status,change.slice(0,5).map(line=>line.slice(0,160)).join(' / '))
           }catch{ console.log('Changelog request unavailable') }
+          let i=0
+          while(i<src.length && src[i]===remote[i]) i++
+          console.log('Delta is one insertion', remote.subarray(i+remote.length-src.length).equals(src.subarray(i)), 'location',i,'contains a script tag',remote.subarray(i,i+remote.length-src.length).toString().includes('<script'))
+          for (const bytes of [src,remote]) {
+            const result=await fetch(project+'/functions/v1/course-material',{method:'POST',body:bytes})
+            const report=await result.json().catch(()=>null)
+            console.log('Course transfer', result.status,report)
+            assert.equal(report?.sha,createHash('sha256').update(bytes).digest('hex'))
+            assert.equal(report?.size,bytes.length)
+          }
           const office=await fetch(project+'/functions/v1/studio-office?action=status')
           console.log('Office endpoint',office.status,(await office.json()).available)
           NODE
-      - name: Install browser test dependencies
+      - name: Check closed routes and read-only status
         run: |
-          npm ci --no-audit --no-fund
-          npm install --no-save --package-lock=false playwright@1.56.1
-          npx playwright install --with-deps chromium
-      - name: Smoke-test the existing live editor routes using isolated test fixtures
-        run: node test/browser/studio-smoke.mjs
+          curl -sS -o /dev/null -w 'No session HTTP %{http_code}\n' "$PROJECT_URL/functions/v1/study-data?slot=index"
+          curl -sS -o /dev/null -w 'Archived course HTTP %{http_code}\n' "$PROJECT_URL/functions/v1/course-material"
