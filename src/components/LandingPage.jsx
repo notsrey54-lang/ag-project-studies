@@ -24,7 +24,7 @@ export function LandingPage({ subjects, profile, onChooseSubject, onOpenMenu }) 
             <p>Start studying by pressing on the side.</p>
           </div>
           <div className="welcome-hero__actions">
-            <button type="button" className="primary-button" onClick={() => onChooseSubject('BUC111')}>Continue with BUC111 <span aria-hidden="true">→</span></button>
+            {subjects.length ? <button type="button" className="primary-button" onClick={() => onChooseSubject(subjects[0].id)}>Continue with {subjects[0].code} <span aria-hidden="true">→</span></button> : null}
             <button type="button" className="secondary-button" onClick={onOpenMenu}>View subjects</button>
           </div>
         </div>

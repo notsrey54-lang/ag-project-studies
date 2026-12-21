@@ -1,5 +1,3 @@
-const STORAGE_KEY = 'ag-project-study-profile';
-
 export const createEmptyProfile = () => ({
   version: 1,
   updatedAt: new Date().toISOString(),
@@ -24,18 +22,6 @@ export const normalizeProfile = (candidate) => {
     flashcardReviews: typeof candidate.flashcardReviews === 'object' && candidate.flashcardReviews ? candidate.flashcardReviews : {},
     quizAttempts: typeof candidate.quizAttempts === 'object' && candidate.quizAttempts ? candidate.quizAttempts : {},
   };
-};
-
-export const loadProfile = () => {
-  try {
-    return normalizeProfile(JSON.parse(window.localStorage.getItem(STORAGE_KEY)));
-  } catch {
-    return createEmptyProfile();
-  }
-};
-
-export const persistProfile = (profile) => {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
 };
 
 export const stamp = (profile) => ({ ...profile, updatedAt: new Date().toISOString() });

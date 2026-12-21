@@ -1,5 +1,4 @@
 import { Component, lazy, Suspense, useEffect, useState } from 'react';
-import { readWorkspace, writeWorkspace } from './localWorkspace';
 import './embedded-editors.css';
 
 const editors = {
@@ -29,9 +28,9 @@ export function EditorRibbon({ children, onSave, ready = true }) {
     setStatus('');
     try {
       await onSave();
-      setStatus('Saved on this device.');
-    } catch {
-      setStatus('Unable to save on this device. Keep the editor open and try again.');
+      setStatus('Saved to Supabase.');
+    } catch (error) {
+      setStatus('Not saved. ' + error.message + ' Keep the editor open.');
     } finally {
       setSaving(false);
     }
@@ -47,22 +46,22 @@ export function EditorRibbon({ children, onSave, ready = true }) {
   </div>;
 }
 
-export function EmbeddedWorkspace({ tool }) {
+export function EmbeddedWorkspace({ tool, store }) {
   const [load, setLoad] = useState({ pending: true });
   const Editor = editors[tool];
   useEffect(() => {
     let active = true;
-    readWorkspace(tool).then(
+    store.read('editor-' + tool).then(
       (snapshot) => { if (active) setLoad({ snapshot }); },
       () => { if (active) setLoad({ storageUnavailable: true }); },
     );
     return () => { active = false; };
-  }, [tool]);
+  }, [tool,store]);
   if (load.pending) return <p role="status">Opening workspace…</p>;
+  if (load.storageUnavailable) return <p role="alert">Could not verify your saved file. Reload to retry. The previous copy is unchanged.</p>;
   return <EditorBoundary>
-    {load.storageUnavailable ? <p role="alert">Browser storage is unavailable. Changes may be lost when you leave.</p> : null}
     <Suspense fallback={<p role="status">Loading editor…</p>}>
-      <Editor initial={load.snapshot} onSave={(snapshot) => writeWorkspace(tool, snapshot)} />
+      <Editor initial={load.snapshot} onSave={(snapshot) => store.write('editor-' + tool, snapshot)} />
     </Suspense>
   </EditorBoundary>;
 }

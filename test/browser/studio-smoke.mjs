@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 
@@ -6,12 +7,84 @@ const page = await browser.newPage({ acceptDownloads: true });
 const base = process.env.STUDIO_TEST_URL || 'http://127.0.0.1:4173';
 const consoleErrors = [];
 page.on('pageerror', (error) => consoleErrors.push(error.message));
-await page.route('**/rest/v1/cms_public_subjects?*', (route) => route.fulfill({ json: [] }));
 
+const digest = data => createHash('sha256').update(data).digest('hex');
+const cloud = new Map();
+const legacy = [];
+const real = process.env.STUDIO_LIVE_WRITE === 'once';
+const failed = [];
+page.on('request', req => {
+  if (/\/\.netlify\/(functions|identity)/.test(req.url())) legacy.push(req.url());
+});
+page.on('response', res => {
+  if (res.url().includes('/functions/v1/study-data') && !res.ok()) failed.push([res.status(),new URL(res.url()).searchParams.get('slot')]);
+});
+if (!real) {
+  await page.route('**/rest/v1/cms_public_subjects?*', route => route.fulfill({json:[{
+    document:{ id:'ECO101',code:'ECO101',name:'Economics',modules:[{id:'one',title:'Week one'}] },
+  }]}));
+  await page.route('**/functions/v1/study-data?*', async route => {
+    const req=route.request(), query=new URL(req.url()).searchParams;
+    const key=query.get('slot');
+    const device=req.headers()['x-study-device'];
+    assert.match(device,/^[a-f0-9]{64}$/);
+    const id=device+'-'+key;
+    if (key==='index') return route.fulfill({json:{items:[]}});
+    const row=cloud.get(id);
+    if (req.method()==='GET') {
+      if (!row) return route.fulfill({status:204});
+      return route.fulfill({body:row.body,headers:{
+        'access-control-expose-headers':'x-study-revision,x-study-checksum',
+        'x-study-revision':String(row.revision),'x-study-checksum':row.checksum,
+      }});
+    }
+    const body=req.postDataBuffer();
+    assert.match(body.toString(),/^v1\./);
+    if (Number(query.get('revision'))!==(row?.revision||0)) return route.fulfill({status:409,json:{error:'Conflict'}});
+    const revision=(row?.revision||0)+1,checksum=digest(body);
+    cloud.set(id,{body,revision,checksum});
+    return route.fulfill({json:{revision,checksum}});
+  });
+}
+await page.addInitScript(() => {
+  if (!localStorage.getItem('ag-project-study-profile')) {
+    localStorage.setItem('ag-project-study-profile',JSON.stringify({version:1,notes:{ECO101:'Existing browser note'}}));
+    localStorage.setItem('ag-study-gpa-plan-v1',JSON.stringify({version:1,terms:[{id:'A',name:'Original term',courses:[]}]}));
+  }
+});
 try {
   const target = new URL(base);
   if (process.env.STUDIO_TEST_URL) target.searchParams.set('rev', process.env.GITHUB_SHA);
   await page.goto(target.href);
+  await page.getByText('Connected to Supabase',{exact:true}).waitFor({timeout:60000});
+  if (real) console.log('Test scope digest',digest(await page.evaluate(() => JSON.parse(localStorage.getItem('ag-private-workspace-v1')).device)));
+  assert.equal(await page.getByRole('button',{name:/Continue with BUC111/}).count(),0);
+  await page.getByRole('button',{name:'Continue with ECO101'}).click();
+  const note=page.getByLabel('Notes for ECO101');
+  assert.equal(await note.inputValue(),'Existing browser note');
+  await note.fill('Saved in Supabase');
+  await page.locator('.module-check').first().click();
+  await page.locator('.bookmark-button').first().click();
+  await page.locator('.notes-tool__saved').filter({hasText:'Saved to Supabase'}).waitFor({timeout:60000});
+  await page.reload();
+  await page.getByRole('button',{name:'Continue with ECO101'}).click();
+  await note.waitFor();
+  assert.equal(await note.inputValue(),'Saved in Supabase');
+  assert.equal(await page.locator('.module-check').first().getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('.bookmark-button').first().getAttribute('aria-pressed'),'true');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('ag-project-study-profile')).notes.ECO101),'Existing browser note');
+  await page.getByRole('button',{name:/GPA Calculator/}).click();
+  await page.locator('input[value="Original term"]').waitFor();
+  await page.getByRole('button',{name:/Add term/}).click();
+  await page.locator('.gpa-footnote').filter({hasText:'Saved to Supabase'}).waitFor({timeout:60000});
+  await page.reload();
+  await page.getByRole('button',{name:/GPA Calculator/}).click();
+  await page.locator('input[value="Term 2"]').waitFor();
+  await page.getByRole('button',{name:'Use dark view'}).click();
+  await page.locator('.sync-card').getByText('Saved to Supabase',{exact:true}).waitFor({timeout:60000});
+  await page.reload();
+  await page.getByRole('button',{name:'Use light view'}).waitFor();
+  console.log('Progress, note, bookmark, GPA, theme and preserved import passed');
   await page.getByRole('button', { name: /Control panel/ }).click();
   await page.getByRole('heading', { name: 'Administrator sign-in' }).waitFor();
   assert.equal(await page.getByLabel('Email address').count(), 1);
@@ -53,18 +126,7 @@ try {
   await document.pressSequentially('Week one study notes');
   assert.match(await document.textContent(), /Week one study notes/);
   await page.getByRole('button', { name: 'Save workspace' }).click();
-  await page.getByText('Saved on this device.').waitFor();
-  const snapshot = await page.evaluate(() => new Promise((resolve, reject) => {
-    const open = indexedDB.open('ag-study-studio-editors', 1);
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const db = open.result;
-      const record = db.transaction('workspaces').objectStore('workspaces').get('word');
-      record.onsuccess = () => { resolve(record.result); db.close(); };
-      record.onerror = () => reject(record.error);
-    };
-  }));
-  assert.match(String(snapshot), /Week one study notes/);
+  await page.getByText('Saved to Supabase.', {exact:true}).waitFor({timeout:60000});
   await page.reload();
   await page.getByRole('textbox', { name: 'Document body' }).waitFor();
   assert.match(await page.getByRole('textbox', { name: 'Document body' }).textContent(), /Week one study notes/);
@@ -79,14 +141,26 @@ try {
     await workspace.waitFor();
     const save = workspace.getByRole('button', { name: 'Save workspace' });
     await save.click({ timeout: 40000 });
-    await workspace.getByText('Saved on this device.').waitFor();
+    await workspace.getByText('Saved to Supabase.', {exact:true}).waitFor({timeout:60000});
     assert.equal(new URL(page.url()).searchParams.get('studio'), key);
     assert.equal(await workspace.getByRole('button', { name: /download/i }).count(), 0);
   }
+  for (const [label, region] of [['Presentations','Presentation editor'],['Spreadsheets','Spreadsheet editor'],['Design canvas','Design editor']]) {
+    await page.getByRole('link',{name:label,exact:true}).click();
+    const workspace=page.getByRole('region',{name:region});
+    await workspace.waitFor({ timeout:60000 });
+    await workspace.getByRole('button',{name:'Save workspace'}).click({ timeout:60000 });
+    await workspace.getByText('Saved to Supabase.', {exact:true}).waitFor({timeout:60000});
+    console.log(label, 'reopened and saved again');
+  }
+  assert.deepEqual(legacy,[]);
+  assert.deepEqual(failed,[]);
+  if (!real) assert.equal(cloud.size,7);
+  console.log('No Netlify API traffic. All four editors passed.');
   assert.equal(page.context().pages().length, start);
   assert.deepEqual(consoleErrors, []);
 } catch (error) {
-  console.error('Studio smoke test failed', page.url(), consoleErrors, (await page.locator('main').innerText().catch(() => '')).slice(0, 3000));
+  console.error('Studio smoke test failed', page.url(), consoleErrors,failed,await page.locator('.study-notice').allInnerTexts(), (await page.locator('main').innerText().catch(() => '')).slice(0, 3000));
   throw error;
 } finally {
   await browser.close();

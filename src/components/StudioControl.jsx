@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ContentStudio } from './ContentStudio';
 import {
   buildContentDocument, CHAPTER_SECTIONS, createBlankFlashcard, createBlankFormula,
   createBlankGlossaryItem, createBlankMaterial, createBlankModule, createBlankQuizQuestion,
   createBlankResource, createBlankSubject, loadContentDraft, normalizeSubjects,
-  saveContentDraft, clearContentDraft, validateContentSubjects,
+  validateContentSubjects,
 } from '../lib/contentLibrary';
+import { sha256 } from '../lib/legacyMigration.mjs';
 import { adminRequest, loadAdminSession, recoverAdminSignIn, sendAdminLink, signOutAdmin } from '../lib/controlAuth';
 import { brandingAsset, readBranding } from '../lib/branding';
 import './studio-control.css';
@@ -181,6 +182,11 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
   const [cloudVersion, setCloudVersion] = useState(0);
   const [history, setHistory] = useState(null);
   const [dirty, setDirty] = useState(false);
+  const [previous, setPrevious] = useState(null);
+  const [recovery, setRecovery] = useState(null);
+  const [saveNotice, setSaveNotice] = useState('');
+  const recoveryVersion = useRef(0);
+  const queue = useRef(Promise.resolve());
   const [status, setStatus] = useState({ busy: false });
   const subject = catalog.find((item) => item.id === selectedId) || catalog[0];
   const definition = controls.find(([key]) => key === section);
@@ -194,17 +200,37 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
       }
       const [live, draft] = await Promise.all([adminRequest('load_catalog'), adminRequest('load_draft')]);
       if (!active) return;
-      const byId = new Map([...subjects, ...live.subjects].map((item) => [item.id, item]));
-      const local = loadContentDraft();
-      setCatalog(normalizeSubjects(local || [...byId.values()]));
-      setDirty(Boolean(local));
+      const hash = value => sha256(new TextEncoder().encode(value));
+      const draftKey = 'autosave-' + await hash(session.email.toLowerCase());
+      const recovered = await adminRequest('load_draft', { draftKey });
+      if (!active) return;
+      recoveryVersion.current = recovered.draft?.version || 0;
+      setRecovery(recovered.draft?.document?.subjects || null);
+      setCatalog(normalizeSubjects(live.subjects || subjects));
+      setDirty(false);
       setCloudVersion(draft.draft?.version || 0);
-      setAccess({ email: session.email });
+      setAccess({ email: session.email, draftKey });
+      // Import old device drafts only after the server verifies admin access.
+      // They never overwrite the published catalog, shared draft or an autosave.
+      const local = loadContentDraft();
+      if (local) {
+        setPrevious(local);
+        try {
+          const original = JSON.parse(window.localStorage.getItem('ag-study-content-draft-v1'));
+          const key = 'legacy-' + await hash(JSON.stringify(original));
+          const found = await adminRequest('load_draft', { draftKey:key });
+          if (!found.draft) await adminRequest('save_draft', {
+            draftKey:key, document:original, baseVersion:0, checkpoint:true, kind:'import',
+          });
+          const copy = await adminRequest('load_draft', { draftKey:key });
+          if (!copy.draft?.document) throw new Error('Missing archival copy');
+          if (active) setSaveNotice('Previous browser draft backed up in Supabase.');
+        } catch { if (active) setSaveNotice('Browser draft retained. Its cloud backup needs a retry.'); }
+      }
     }).catch((error) => {
       if (active) setAccess({ error: error.message });
     });
     return () => { active = false; };
-    // The initial subject list is a fallback for built-in subjects omitted by the server.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signInAttempt]);
 
@@ -220,12 +246,7 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
     try {
       setStatus({ message: await action() });
     } catch (error) {
-      if (error.status === 401) {
-        if (dirty) {
-          try { saveContentDraft(catalog); } catch { setStatus({ error: 'Browser storage is full. Export the catalog before leaving.' }); return; }
-        }
-        setAccess({ error: error.message });
-      }
+      if (error.status === 401 && !dirty) setAccess({ error: error.message });
       setStatus({ error: error.message });
     }
   }
@@ -238,10 +259,10 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
     if (subject) changeCatalog(catalog.map((item) => item.id === subject.id ? { ...item, ...patch } : item));
   }
   async function saveDraft() {
-    saveContentDraft(catalog);
     const result = await adminRequest('save_draft', { document: buildContentDocument(catalog), baseVersion: cloudVersion, checkpoint: true });
     setCloudVersion(result.draft.version);
     setDirty(false);
+    setSaveNotice('');
     return `Draft version ${result.draft.version} saved.`;
   }
   async function publish() {
@@ -249,9 +270,9 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
     if (errors.length) throw new Error(errors.join(' '));
     const document = buildContentDocument(catalog);
     await adminRequest('publish', { content: document });
-    clearContentDraft();
     onPublished(document.subjects);
     setDirty(false);
+    setSaveNotice('');
     return 'Catalog published.';
   }
   function exportCatalog() {
@@ -278,7 +299,6 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
     const result = await adminRequest('load_draft');
     if (!result.draft) throw new Error('There is no saved cloud draft.');
     const restored = normalizeSubjects(result.draft.document.subjects);
-    saveContentDraft(restored);
     setCatalog(restored);
     setCloudVersion(result.draft.version);
     setDirty(false);
@@ -289,7 +309,6 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
     await run(async () => {
       const result = await adminRequest('restore_version', { version, baseVersion: cloudVersion });
       const restored = normalizeSubjects(result.draft.document.subjects);
-      saveContentDraft(restored);
       setCatalog(restored);
       setCloudVersion(result.draft.version);
       setDirty(false);
@@ -298,9 +317,25 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
     });
   }
   useEffect(() => {
-    if (!dirty) return;
-    try { saveContentDraft(catalog); } catch { /* explicit Save draft reports storage errors */ }
-  }, [catalog, dirty]);
+    if (!dirty || !access.draftKey) return;
+    let current = true;
+    setSaveNotice('Saving a recovery copy…');
+    const timer = setTimeout(() => {
+      queue.current = queue.current.then(async () => {
+        if (!current) return;
+        const result = await adminRequest('save_draft', {
+          draftKey:access.draftKey, document:buildContentDocument(catalog),
+          baseVersion:recoveryVersion.current, checkpoint:false,
+        });
+        recoveryVersion.current = result.draft.version;
+        if (current) {
+          setRecovery(catalog);
+          setSaveNotice('Recovery copy saved to Supabase.');
+        }
+      }).catch(() => { if (current) setSaveNotice('Autosave failed. Keep the panel open and save a draft.'); });
+    }, 900);
+    return () => { current=false; clearTimeout(timer); };
+  }, [catalog,dirty,access.draftKey]);
 
   return <main className="studio-control">
     <header className="control-row">
@@ -334,6 +369,15 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
         <button type="button" className="secondary-button" onClick={exportCatalog}>Export catalog</button>
         <label className="control-import">Import catalog<input type="file" accept="application/json,.json" disabled={status.busy} onChange={importCatalog} /></label>
       </div>
+      {previous || recovery ? <div className="control-row">
+        {previous ? <button type="button" className="secondary-button" disabled={status.busy} onClick={() => {
+          if (!dirty || window.confirm('Load the original browser draft into the editor?')) changeCatalog(normalizeSubjects(previous));
+        }}>Open previous browser draft</button> : null}
+        {recovery ? <button type="button" className="secondary-button" disabled={status.busy} onClick={() => {
+          if (!dirty || window.confirm('Load the recovery copy into the editor?')) changeCatalog(normalizeSubjects(recovery));
+        }}>Open autosave</button> : null}
+      </div> : null}
+      {saveNotice ? <p role="status">{saveNotice}</p> : null}
       {status.busy ? <p role="status">Working…</p> : null}
       {status.message ? <p role="status">{status.message}</p> : null}
       {status.error ? <p role="alert" className="control-error">{status.error}</p> : null}
