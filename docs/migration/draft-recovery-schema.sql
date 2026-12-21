@@ -1,20 +1,8 @@
--- DRAFT ONLY: do not apply until target schema, auth configuration,
--- existing policies and storage limits have been inspected. This is a
--- recovery-import staging area, not the final learner data model.
+-- DRAFT ONLY. The locked staging table and private bucket were created in
+-- 20261221174231_create_locked_ag_studio_migration_staging.sql.
+-- Activate these student policies only after owner-verified Auth and
+-- application import transport are implemented, with two-user access tests.
 begin;
-create table public.ag_studio_migration_receipts (
-  user_id uuid not null references auth.users(id),
-  source_kind text not null check (source_kind in ('profile','gpa','theme','admin-draft',
-      'editor-word','editor-powerpoint','editor-excel','editor-canva')),
-  checksum text not null check (checksum ~ '^[0-9a-f]{64}$'),
-  object_path text not null,
-  byte_count bigint not null check (byte_count > 0),
-  received_at timestamptz not null default now(),
-  primary key (user_id, source_kind, checksum),
-  check (object_path = user_id::text || '/' || source_kind || '/' || checksum || '.json')
-);
-alter table public.ag_studio_migration_receipts enable row level security;
-revoke all on public.ag_studio_migration_receipts from public, anon, authenticated;
 grant select, insert on public.ag_studio_migration_receipts to authenticated;
 -- User receipts are client assertions of readback; the reconciliation job
 -- independently verifies bytes and checks ownership before cutover.
@@ -25,8 +13,6 @@ create policy ag_import_receipt_create on public.ag_studio_migration_receipts
   for insert to authenticated with check ((select auth.uid()) = user_id
     and coalesce((select auth.jwt() ->> 'is_anonymous'), 'false') = 'false'
     and source_kind <> 'admin-draft');
--- Provision private bucket ag-studio-migration-archive via Storage API after
--- checking it does not exist. Do not write storage.objects metadata directly.
 create policy ag_import_archive_read on storage.objects for select to authenticated
   using (bucket_id = 'ag-studio-migration-archive'
     and (storage.foldername(name))[1] = (select auth.uid())::text

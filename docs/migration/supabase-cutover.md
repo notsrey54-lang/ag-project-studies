@@ -1,6 +1,6 @@
 # AG Study Studio: safe Supabase migration readiness
 
-Status: PREPARATION ONLY — production cutover blocked. No source deletion, active settings changes, production deploy, or record migration was performed.
+Status: additive recovery staging provisioned; production frontend cutover blocked. No source deletion, application data changes, production frontend deploy, or student record migration was performed.
 Live site: https://ag-study-studioo.netlify.app
 Supabase target already referenced by the app: czcwbgnawflmsccrbfkj
 Baseline commit: 49c27e13d6a62ff10d84273e039cd97d74e2d598
@@ -27,12 +27,13 @@ The current application does not enumerate anonymous learners or their devices. 
 
 - A non-invoked capture and content-addressed backup helper that reads only known learner data keys and editor snapshots. It excludes credentials, does not erase sources, and treats unsupported data as blocked.
 - Unit tests covering exact raw text, binary editor payload, failed reads, idempotent archive and corrupted readback.
-- A proposed, **unapplied** private Storage and receipt SQL design. Never apply without inventory and policy audit. Student upload policies do not grant admin permissions or allow anonymous access.
-- No changes to existing frontend behavior, editor engines, Netlify functions, or production schema.
+- A private archive bucket and RLS-enabled receipt table were provisioned using the versioned migration 20261221174231. The staging area is empty and has no browser grants or upload policies. The next-phase client policies remain a separate unapplied draft.
+- Supabase inventory recovered after initial timeouts. Before/after count and row-fingerprint checks matched for all 15 audited CMS tables; authenticated users and original storage object counts were unchanged. This does not verify object bytes or inaccessible browser data.
+- No changes to existing frontend behavior, editor engines, Netlify functions, or original tables. New staging schema only.
 
 ## Cutover sequence
 
-1. Obtain successful database health checks and read-only inventories; record source row counts and checksums by entity, DB constraints, public views, all functions/storage/buckets, current Auth configuration, admin memberships, and current site release. Verify available backup/restore and storage quotas.
+1. Database health and initial read-only inventory succeeded. Complete the remaining inventories; record source row counts and checksums by entity, DB constraints, public views, all functions/storage/buckets, current Auth configuration, admin memberships, and current site release. Verify available backup/restore and storage quotas.
 2. Preserve point-in-time database export, object bytes and SHA-256 inventory, and Git main release. Verify restore into isolated target before write changes; protect private exports.
 3. Apply additive, versioned migrations and owner-scoped RLS after testing current policy combinations. No service role in browser, no self-assigned admin roles. Keep existing verified admin checks.
 4. Seed static course catalog preserving IDs and references; verify equal canonical content and legacy material. Preserve all publication history and storage keys.
@@ -45,7 +46,7 @@ The current application does not enumerate anonymous learners or their devices. 
 
 ## Acceptance gates
 
-- Source inventory and recoverable backups verified: pending.
+- Existing Supabase table inventory: retrieved. Full source inventory and recoverable backups: pending.
 - Every published entity and object reconciled: pending.
 - Every discoverable identity mapped and validated: pending.
 - Every browser import acknowledged and re-opened: pending; unknown population.
