@@ -109,6 +109,14 @@ jobs:
             assert.equal(createHash('md5').update(bytes).digest('hex'),expected)
             console.log('Storage verified',bytes.length,createHash('sha256').update(bytes).digest('hex'))
           }
+          const src=await (await import('node:fs/promises')).readFile('public/buc111-legacy.html')
+          const remote=Buffer.from(await (await fetch(url+'/buc111-legacy.html')).arrayBuffer())
+          for(const [label,bytes] of [['repository',src],['published',remote]]) console.log('BUC111',label,bytes.length,createHash('sha256').update(bytes).digest('hex'))
+          try {
+            const response=await fetch('https://supabase.com/changelog.md',{signal:AbortSignal.timeout(10000)})
+            const change=(await response.text()).split('\n').filter(line=>/breaking-change/.test(line)&&/storage|auth|functions|api key/i.test(line))
+            console.log('Supabase changelog', response.status,change.slice(0,5).map(line=>line.slice(0,160)).join(' / '))
+          }catch{ console.log('Changelog request unavailable') }
           const office=await fetch(project+'/functions/v1/studio-office?action=status')
           console.log('Office endpoint',office.status,(await office.json()).available)
           NODE
