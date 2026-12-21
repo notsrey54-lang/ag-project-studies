@@ -65,3 +65,38 @@ jobs:
             sleep 15
           done
           exit 1
+  live-baseline:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    env:
+      STUDIO_TEST_URL: https://ag-study-studioo.netlify.app
+      PROJECT_URL: https://czcwbgnawflmsccrbfkj.supabase.co
+      EXPECTED_RELEASE: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify the existing live release and public backend
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 20 "$STUDIO_TEST_URL/" -o /tmp/studio-live-root.html
+          curl -fsS --max-time 20 "$STUDIO_TEST_URL/studio-release.json?baseline=$EXPECTED_RELEASE" -o /tmp/studio-live-release.json
+          node -e 'const r = require("/tmp/studio-live-release.json"); console.log("Live release:", r.commit); if (r.commit !== process.env.EXPECTED_RELEASE) throw Error("Live release differs from PR base")'
+          key=$(sed -n "s/.*|| '\(sb_publishable_[^']*\)';/\1/p" src/lib/supabaseClient.js | head -n 1)
+          test -n "$key"
+          curl -fsS --max-time 20 "$PROJECT_URL/rest/v1/cms_public_subjects?select=*&limit=100" -H "apikey: $key" -o /tmp/studio-live-subjects.json
+          node -e 'const r = require("/tmp/studio-live-subjects.json"); if (!Array.isArray(r)) throw Error("Invalid public subject response"); console.log("Public CMS rows:", r.length)'
+          curl -fsS --max-time 20 "$PROJECT_URL/auth/v1/settings" -H "apikey: $key" -o /tmp/studio-auth-settings.json
+          node -e 'const r = require("/tmp/studio-auth-settings.json"); console.log(JSON.stringify({disable_signup:r.disable_signup,anonymous:r.external?.anonymous,email:r.external?.email,github:r.external?.github},null,2))'
+          status=$(curl -sS --max-time 20 -o /tmp/studio-legacy-session.json -w '%{http_code}' "$STUDIO_TEST_URL/.netlify/functions/auth?action=session")
+          echo "Legacy session endpoint HTTP status: $status"
+          status=$(curl -sS --max-time 20 -o /tmp/studio-legacy-data.json -w '%{http_code}' "$STUDIO_TEST_URL/.netlify/functions/study-data")
+          echo "Unauthenticated legacy data endpoint HTTP status: $status"
+      - name: Install browser test dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Smoke-test the existing live editor routes using isolated test fixtures
+        run: node test/browser/studio-smoke.mjs
