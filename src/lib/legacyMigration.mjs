@@ -1,4 +1,3 @@
-// Migration preparation only. Intentionally not invoked by the production app.
 // Capture only known study content, never auth secrets or arbitrary browser storage.
 export const studentLocalKeys = Object.freeze({
   profile: 'ag-project-study-profile',
@@ -10,7 +9,7 @@ const encoder = new TextEncoder();
 const keyPattern = /^(profile|gpa|theme|admin-draft|editor-(word|powerpoint|excel|canva))$/;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function b64(bytes) {
+export function b64(bytes) {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 8192) {
     binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
@@ -98,4 +97,46 @@ export async function archiveLegacyRecord({ record, userId, upload, download, re
     checksum: digest, byte_count: remote.byteLength };
   await receipt(result);
   return result;
+}
+
+export const unbase64 = value => Uint8Array.from(atob(value), c => c.charCodeAt(0));
+
+const views = { Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array,
+  Uint32Array, Float32Array, Float64Array, BigInt64Array, BigUint64Array, DataView };
+function decode(node) {
+  const [type, data, bytes, name, modified] = node;
+  switch (type) {
+    case 'undefined': return undefined;
+    case 'null': return null;
+    case 'boolean': case 'string': return data;
+    case 'number': return Number(data);
+    case 'bigint': return BigInt(data);
+    case 'date': return new Date(Number(data));
+    case 'blob': return new Blob([unbase64(bytes)], { type: data });
+    case 'file': return new File([unbase64(bytes)], name, { type: data, lastModified: modified });
+    case 'array-buffer': return unbase64(data).buffer;
+    case 'view':
+      if (!Object.hasOwn(views, data)) throw new Error('Unsupported binary view.');
+      return new views[data](unbase64(bytes).buffer);
+    case 'object': return Object.fromEntries(data.map(([key, child]) => [key, decode(child)]));
+    case 'array': {
+      const arr = new Array(data.length);
+      data.forEach((value, i) => { if (value[0] !== 'hole') arr[i] = decode(value); });
+      return arr;
+    }
+    default: throw new Error('Unsupported workspace data.');
+  }
+}
+
+export async function encodeWorkspace(tool, value) {
+  if (!editorTools.includes(tool) || value == null) throw new Error('Invalid editor snapshot.');
+  return JSON.stringify({ format: 'ag-legacy-v1', source: 'editor-' + tool, value: await encode(value) });
+}
+
+export function decodeWorkspace(tool, raw) {
+  const envelope = JSON.parse(raw);
+  if (envelope.format !== 'ag-legacy-v1' || envelope.source !== 'editor-' + tool || !editorTools.includes(tool)) {
+    throw new Error('Incorrect workspace format.');
+  }
+  return decode(envelope.value);
 }
