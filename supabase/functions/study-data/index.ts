@@ -1,6 +1,8 @@
 import { createClient } from "jsr:@supabase/supabase-js@2.115.0";
 
 const origin = "https://ag-study-studioo.netlify.app";
+// Restrict cross-origin access to the existing Study Studio deployments.
+const sites = new Set([origin, "https://ag-study-studio.netlify.app"]);
 const headers = {
   "Access-Control-Allow-Origin": origin,
   "Access-Control-Allow-Headers": "apikey,authorization,content-type,x-study-device",
@@ -85,7 +87,8 @@ async function putVerified(bucket: typeof files, path: string, bytes: Uint8Array
 
 async function handle(req: Request) {
   if (req.method === "OPTIONS") return new Response(null,{status:204,headers});
-  if (req.headers.get("origin") && req.headers.get("origin") !== origin) return failure(403,"Unexpected origin.");
+  const site = req.headers.get("origin");
+  if (site && !sites.has(site)) return failure(403,"Unexpected origin.");
   if (!["GET","POST"].includes(req.method)) return failure(405,"Unsupported method.");
   const owner = await identity(req);
   if (!owner) return failure(401,"Sign in to your study account.");
@@ -155,6 +158,11 @@ async function handle(req: Request) {
 }
 
 Deno.serve(async req => {
-  try { return await handle(req); }
-  catch { return failure(503,"Could not verify the cloud copy. Keep this page open and retry."); }
+  let response: Response;
+  try { response = await handle(req); }
+  catch { response = failure(503,"Could not verify the cloud copy. Keep this page open and retry."); }
+  const site = req.headers.get("origin");
+  if (site && sites.has(site)) response.headers.set("Access-Control-Allow-Origin", site);
+  response.headers.set("Vary","Origin");
+  return response;
 });

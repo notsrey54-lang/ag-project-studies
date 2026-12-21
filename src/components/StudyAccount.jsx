@@ -27,8 +27,9 @@ export function StudyAccount({ cloud }) {
   return <section className="sync-card">
     <div className="sync-card__top">
       <div>
-        <strong>{account ? 'Study account' : 'Private guest workspace'}</strong>
+        <strong>{account ? 'Study account' : 'Encrypted guest workspace'}</strong>
         <p role="status">{cloud.status}</p>
+        {!account ? <p>Keep this browser’s site data to retain access.</p> : null}
       </div>
     </div>
     <button type="button" className="secondary-button study-account-trigger" disabled={cloud.busy}

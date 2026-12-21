@@ -6,4 +6,4 @@
 .study-account-trigger { margin-top: .5rem; font-size: .8rem; }
 .study-notice { padding: .9rem 1.2rem; background: var(--surface, white); color: inherit; }
 .study-notice button { margin-inline-start: .7rem; }
-[data-theme=dark] .study-account, [data-theme=dark] .study-notice { background:#1b2434; color:#f7f9fa; }
+.study-account, .study-notice { color:var(--text-main); background:var(--surface); }

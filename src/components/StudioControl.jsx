@@ -352,7 +352,7 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
       <div className="control-row">
         <span>{access.email}</span>
         <button type="button" className="secondary-button" disabled={status.busy} onClick={() => run(async () => {
-          try { await signOutAdmin(); } finally { setAccess({}); }
+          try { await signOutAdmin(); } finally { setAccess({}); setPrevious(null); setRecovery(null); setHistory(null); setCatalog([]); setSaveNotice(''); setDirty(false); }
           return 'Signed out.';
         })}>Sign out</button>
       </div>

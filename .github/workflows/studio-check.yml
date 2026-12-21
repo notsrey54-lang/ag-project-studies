@@ -67,3 +67,30 @@ jobs:
             sleep 15
           done
           exit 1
+  preview:
+    if: github.event_name == 'pull_request' && github.event.number == 1
+    runs-on: ubuntu-24.04
+    env:
+      STUDIO_TEST_URL: https://deploy-preview-1--ag-study-studioo.netlify.app
+      EXPECTED: ${{ github.event.pull_request.head.sha }}
+      STUDIO_LIVE_WRITE: once
+      STUDIO_BROWSER: chrome
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Verify the candidate deployment against Supabase
+        run: |
+          mkdir -p "$RUNNER_TEMP/smoke"
+          npm install --prefix "$RUNNER_TEMP/smoke" --no-save --no-audit --no-fund playwright@1.56.1
+          cp test/browser/studio-smoke.mjs "$RUNNER_TEMP/smoke/"
+          for attempt in $(seq 1 28); do
+            if curl -fsS --max-time 10 "$STUDIO_TEST_URL/studio-release.json?rev=$EXPECTED" -o /tmp/preview-release.json &&
+              node -e 'const r=require("/tmp/preview-release.json"); console.log("Serving",r.commit); if(r.commit!==process.env.EXPECTED) process.exit(1)'; then
+              node "$RUNNER_TEMP/smoke/studio-smoke.mjs"
+              exit 0
+            fi
+            sleep 6
+          done
+          exit 1

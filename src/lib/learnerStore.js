@@ -101,8 +101,18 @@ export function createLearnerStore(account) {
     if (importing && expected !== 0) throw storeError(409, 'An existing copy was kept.');
     const plain = text.encode(raw);
     const bytes = account ? plain : await seal((await credentials()).key,slot,plain);
-    const res = await request(slot, '&revision=' + expected + (importing ? '&import=1' : ''),bytes);
-    const saved = await res.json();
+    let saved;
+    try {
+      const res = await request(slot, '&revision=' + expected + (importing ? '&import=1' : ''),bytes);
+      saved = await res.json();
+    } catch (error) {
+      if (error.status !== 409) throw error;
+      // An interrupted response may have committed. Accept only an exact retry.
+      const existing = await fetchRaw(slot);
+      if (existing.revision !== expected + 1 || existing.raw !== raw) throw error;
+      revisions.set(slot,existing.revision);
+      return;
+    }
     if (saved.revision !== expected+1 || saved.checksum !== await sha256(bytes)) throw new Error('Save verification failed.');
     if (importing || editorSlots.includes(slot)) {
       const check = await fetchRaw(slot);
@@ -146,12 +156,16 @@ export function createLearnerStore(account) {
   async function importGuest() {
     if (!account) throw new Error('Sign in to import browser data.');
     const guest = createLearnerStore(null);
+    const occupied = new Set((await (await request('index')).json()).items.map(item => item.kind));
     const result = { copied:[],kept:[],failed:[] };
     for (const slot of slots) {
       try {
         const raw = await guest.readRaw(slot);
         if (raw === null) continue;
-        if (await readRaw(slot) !== null) { result.kept.push(slot); continue; }
+        if (occupied.has(slot)) { result.kept.push(slot); continue; }
+        // Only an absent slot may be imported. Never advance the revision of a slot
+        // displayed in this tab to a newer one from a different device.
+        revisions.set(slot,0);
         await putRaw(slot,raw,true);
         result.copied.push(slot);
       } catch { result.failed.push(slot); }

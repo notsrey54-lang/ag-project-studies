@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless:true, channel:process.env.STUDIO_BROWSER || undefined });
 const page = await browser.newPage({ acceptDownloads: true });
 const base = process.env.STUDIO_TEST_URL || 'http://127.0.0.1:4173';
 const consoleErrors = [];
@@ -13,8 +13,13 @@ const cloud = new Map();
 const legacy = [];
 const real = process.env.STUDIO_LIVE_WRITE === 'once';
 const failed = [];
+let logged = false;
 page.on('request', req => {
   if (/\/\.netlify\/(functions|identity)/.test(req.url())) legacy.push(req.url());
+  if (real && !logged && req.headers()['x-study-device']) {
+    logged = true;
+    console.log('Synthetic workspace identifier',digest(req.headers()['x-study-device']));
+  }
 });
 page.on('response', res => {
   if (res.url().includes('/functions/v1/study-data') && !res.ok()) failed.push([res.status(),new URL(res.url()).searchParams.get('slot')]);
@@ -55,6 +60,21 @@ await page.addInitScript(() => {
 try {
   const target = new URL(base);
   if (process.env.STUDIO_TEST_URL) target.searchParams.set('rev', process.env.GITHUB_SHA);
+  // Simulate a returning browser with a pre-migration IndexedDB document.
+  await page.route('**/__studio_fixture__', route => route.fulfill({contentType:'text/html',body:'<!doctype html><title>Fixture</title>'}));
+  await page.goto(new URL('/__studio_fixture__',base).href);
+  await page.evaluate(() => new Promise((resolve,reject) => {
+    const open=indexedDB.open('ag-study-studio-editors',1);
+    open.onupgradeneeded=() => open.result.createObjectStore('workspaces');
+    open.onerror=() => reject(open.error);
+    open.onsuccess=() => {
+      const db=open.result;
+      const tx=db.transaction('workspaces','readwrite');
+      tx.objectStore('workspaces').put('<p>Original browser document</p>','word');
+      tx.oncomplete=() => { db.close(); resolve(); };
+      tx.onabort=() => reject(tx.error);
+    };
+  }));
   await page.goto(target.href);
   await page.getByText('Connected to Supabase',{exact:true}).waitFor({timeout:60000});
   if (real) console.log('Test scope digest',digest(await page.evaluate(() => JSON.parse(localStorage.getItem('ag-private-workspace-v1')).device)));
@@ -122,7 +142,10 @@ try {
   const start = page.context().pages().length;
   await page.getByRole('button', { name: 'Documents' }).click();
   const document = page.getByRole('textbox', { name: 'Document body' });
+  await document.waitFor({timeout:60000});
+  assert.match(await document.textContent(), /Original browser document/);
   await document.click();
+  await document.press('End');
   await document.pressSequentially('Week one study notes');
   assert.match(await document.textContent(), /Week one study notes/);
   await page.getByRole('button', { name: 'Save workspace' }).click();
@@ -130,6 +153,17 @@ try {
   await page.reload();
   await page.getByRole('textbox', { name: 'Document body' }).waitFor();
   assert.match(await page.getByRole('textbox', { name: 'Document body' }).textContent(), /Week one study notes/);
+  const original = await page.evaluate(() => new Promise((resolve,reject) => {
+    const open=indexedDB.open('ag-study-studio-editors',1);
+    open.onsuccess=() => {
+      const db=open.result;
+      const read=db.transaction('workspaces').objectStore('workspaces').get('word');
+      read.onsuccess=() => { db.close(); resolve(read.result); };
+      read.onerror=() => reject(read.error);
+    };
+  }));
+  assert.equal(original,'<p>Original browser document</p>');
+  console.log('Original IndexedDB file preserved and cloud document reopened');
 
   for (const [label, region, key] of [
     ['Presentations', 'Presentation editor', 'powerpoint'],
