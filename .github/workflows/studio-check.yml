@@ -7,32 +7,6 @@ on:
 permissions:
   contents: read
 jobs:
-  compatibility:
-    if: github.event_name == 'pull_request' && github.event.pull_request.number == 1
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-      - name: Remove only the synthetic test workspace
-        run: |
-          curl -fsS -X POST --max-time 30 'https://czcwbgnawflmsccrbfkj.supabase.co/functions/v1/course-material?clear-smoke-data=1'
-      - name: Verify native document adapter compatibility and types
-        run: |
-          cp package-lock.json /tmp/base.json
-          npm install --save-exact --ignore-scripts --no-audit --no-fund @betteroffice/docx-react@0.7.1 @betteroffice/xlsx-react@0.7.1 @betteroffice/pptx-react@0.7.1
-          node --input-type=commonjs <<'NODE'
-          const a=require('/tmp/base.json').packages,b=require('./package-lock.json').packages
-          for (let [key,value] of Object.entries(b)) if(JSON.stringify(value)!==JSON.stringify(a[key])) console.log('UPDATEPKG '+JSON.stringify([key,value]))
-          for(let key of Object.keys(a)) if(!(key in b))console.log('REMOVEPKG '+JSON.stringify(key))
-          NODE
-          for t in xlsx docx pptx; do
-            dir=node_modules/@betteroffice/$t-react
-            echo "Type signatures for $t"
-            head -n 52 $dir/README.md || true
-            grep -hE 'interface .*Editor(Props|Ref|Api|Handle)|hiddenToolbarCommands|downloadOnSave|onReady\?|export (declare )?(const|function) [A-Za-z]*Editor\b|on(Save|Export|Error|Change)\?|file\??: (File|ArrayBuffer|Uint8Array)|show(File|Export|Download)|save\(\):|save: \(' $(find "$dir" -name '*.d.ts') | cut -c 1-300 | head -n 70 || true
-          done
   check:
     runs-on: ubuntu-24.04
     steps:
@@ -41,6 +15,16 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
+      - name: Inspect native editor support for host-controlled saves
+        run: |
+          for t in docx xlsx pptx; do
+            dir=node_modules/@betteroffice/$t-react
+            echo "Details for $t"
+            sed -n '53,125p' "$dir/README.md"
+            grep -hE '(^| )((export )?(declare )?(type|interface) Docx(Async)?Editor|onReady\?|onLoad\?|hide(n|Toolbar)|downloadOnSave|onDocumentChange\?|show(File|Download|Export)|[[:space:]]save\??[(:]|exportDocx)' $(find "$dir" -name '*.d.*ts') | cut -c 1-220 | head -n 75 || true
+          done
+          ls node_modules/@betteroffice/fonts-latin
+          sed -n '1,75p' node_modules/@betteroffice/fonts/README.md
       - run: npm run check
       - run: npm install --no-save --package-lock=false playwright@1.56.1
       - run: google-chrome --version
