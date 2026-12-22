@@ -76,7 +76,7 @@ try {
     };
   }));
   await page.goto(target.href);
-  await page.getByText('Connected to Supabase',{exact:true}).waitFor({timeout:60000});
+  await page.getByText('Connected to Supabase',{exact:true}).waitFor({timeout:45000});
   if (real) console.log('Test scope digest',digest(await page.evaluate(() => JSON.parse(localStorage.getItem('ag-private-workspace-v1')).device)));
   assert.equal(await page.getByRole('button',{name:/Continue with BUC111/}).count(),0);
   await page.getByRole('button',{name:'Continue with ECO101'}).click();

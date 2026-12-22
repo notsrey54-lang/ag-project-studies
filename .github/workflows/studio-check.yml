@@ -17,7 +17,14 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run check
       - run: npm install --no-save --package-lock=false playwright@1.56.1
-      - run: npx playwright install --with-deps chromium
+      - run: google-chrome --version
+      - name: Inspect available native format adapters
+        if: github.event_name == 'pull_request'
+        run: |
+          for pkg in @eigenpal/docx-js-editor @betteroffice/docx-react @betteroffice/xlsx-react @betteroffice/pptx-react @univerjs/sheets-xlsx exceljs mammoth docx fflate; do
+            npm view "$pkg" name description version license --json --fetch-retries=1 || true
+          done
+          npm ls jszip fflate --all || true
       - name: Verify the control panel and independent editor routes
         run: |
           npm exec vite preview -- --host 127.0.0.1 > /tmp/ag-vite-preview.log 2>&1 &
@@ -25,11 +32,15 @@ jobs:
             if curl -fsS http://127.0.0.1:4173/ -o /dev/null; then break; fi
             sleep 1
           done
-          node test/browser/studio-smoke.mjs
+          STUDIO_BROWSER=chrome node test/browser/studio-smoke.mjs
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ "${{ github.event.pull_request.number }}" = "1" ]; then
+            STUDIO_BROWSER=chrome STUDIO_LIVE_WRITE=once node test/browser/studio-smoke.mjs
+          fi
       - name: Open and save in all four published editors
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           STUDIO_TEST_URL: https://ag-study-studioo.netlify.app
+          STUDIO_BROWSER: chrome
         run: |
           for attempt in $(seq 1 15); do
             if curl -fsS --max-time 10 "$STUDIO_TEST_URL/studio-release.json?rev=$GITHUB_SHA" -o /tmp/ag-editor-release.json &&
@@ -65,32 +76,5 @@ jobs:
               exit 0
             fi
             sleep 15
-          done
-          exit 1
-  preview:
-    if: github.event_name == 'pull_request' && github.event.number == 1
-    runs-on: ubuntu-24.04
-    env:
-      STUDIO_TEST_URL: https://deploy-preview-1--ag-study-studioo.netlify.app
-      EXPECTED: ${{ github.event.pull_request.head.sha }}
-      STUDIO_LIVE_WRITE: once
-      STUDIO_BROWSER: chrome
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-      - name: Verify the candidate deployment against Supabase
-        run: |
-          mkdir -p "$RUNNER_TEMP/smoke"
-          npm install --prefix "$RUNNER_TEMP/smoke" --no-save --no-audit --no-fund playwright@1.56.1
-          cp test/browser/studio-smoke.mjs "$RUNNER_TEMP/smoke/"
-          for attempt in $(seq 1 28); do
-            if curl -fsS --max-time 10 "$STUDIO_TEST_URL/studio-release.json?rev=$EXPECTED" -o /tmp/preview-release.json &&
-              node -e 'const r=require("/tmp/preview-release.json"); console.log("Serving",r.commit); if(r.commit!==process.env.EXPECTED) process.exit(1)'; then
-              node "$RUNNER_TEMP/smoke/studio-smoke.mjs"
-              exit 0
-            fi
-            sleep 6
           done
           exit 1
