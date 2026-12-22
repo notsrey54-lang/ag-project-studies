@@ -47,7 +47,7 @@ export default function OfficeEditor({ extension, name, initial, onSave, onBusy 
     setSaving(true);
     setMessage('');
     try {
-      await api.flushPendingInput?.();
+      if (extension === 'docx') await api.flushPendingInput();
       const version = edits.current;
       const saved = await api.save();
       if (!saved) throw new Error('The editor returned no file.');

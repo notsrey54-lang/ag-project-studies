@@ -42,9 +42,11 @@ if (!real) {
     const req=route.request(), query=new URL(req.url()).searchParams;
     const key=query.get('slot');
     const device=req.headers()['x-study-device'];
-    assert.match(device,/^[a-f0-9]{64}$/);
-    const id=device+'-'+key;
-    if (key==='index') return route.fulfill({json:{items:[]}});
+    const account = req.headers().authorization === 'Bearer study-fixture';
+    if (!account) assert.match(device,/^[a-f0-9]{64}$/);
+    else assert.equal(device,undefined);
+    const id=(account ? 'account' : device)+'-'+key;
+    if (key==='index') return route.fulfill({json:{items:account ? [{kind:'theme'}] : []}});
     const row=cloud.get(id);
     if (req.method()==='GET') {
       if (!row) return route.fulfill({status:204});
@@ -54,7 +56,8 @@ if (!real) {
       }});
     }
     const body=req.postDataBuffer();
-    assert.match(body.toString(),/^v1\./);
+    if (!account) assert.match(body.toString(),/^v1\./);
+    else assert.doesNotThrow(() => JSON.parse(body.toString()));
     if (Number(query.get('revision'))!==(row?.revision||0)) return route.fulfill({status:409,json:{error:'Conflict'}});
     const revision=(row?.revision||0)+1,checksum=digest(body);
     cloud.set(id,{body,revision,checksum});
@@ -120,13 +123,17 @@ try {
   assert.equal(await page.getByLabel('Email address').count(), 1);
   assert.equal(await page.locator('input[type=password]').count(), 0);
 
-  let verification;
+  let verification, autosave;
   await page.route('**/auth/v1/token?grant_type=pkce', async (route) => {
     verification = route.request().postDataJSON();
     await route.fulfill({ json: { access_token: 'fixture', refresh_token: 'refresh', expires_in: 3600 } });
   });
   await page.route('**/functions/v1/content-publish', (route) => {
     const { action } = route.request().postDataJSON();
+    if(action==='save_draft') {
+      autosave=route.request().postDataJSON();
+      return route.fulfill({json:{draft:{version:1,document:autosave.document}}});
+    }
     return route.fulfill({ json: {
       send_sign_in: { ok: true },
       session: { email: 'owner@example.com' },
@@ -148,6 +155,13 @@ try {
   await page.getByRole('button', { name: 'Publish catalog' }).waitFor();
   assert.equal(verification.auth_code, 'fixture-code');
   assert.match(verification.code_verifier, /^[a-zA-Z0-9_-]{43}$/);
+
+  await page.getByRole('button',{name:'Add subject',exact:true}).click();
+  await page.getByText('Recovery copy saved to Supabase.',{exact:true}).waitFor({timeout:15000});
+  assert.match(autosave.draftKey,/^autosave-[a-f0-9]{64}$/);
+  assert.equal(autosave.checkpoint,false);
+  assert.equal(autosave.document.subjects.length,1);
+  console.log('Admin PKCE and draft recovery passed with simulated admin responses');
 
   const start = page.context().pages().length;
   await page.getByRole('button', { name: 'Documents' }).click();
@@ -184,6 +198,9 @@ try {
   await nativeDoc.getByRole('button',{name:'Save workspace'}).click({timeout:60000});
   await nativeDoc.getByText('Saved to Supabase.',{exact:true}).waitFor({timeout:45000});
   await logControls(nativeDoc);
+  await nativeDoc.getByRole('button',{name:'File',exact:true}).click();
+  console.log('Document menu',await page.getByRole('menuitem').allTextContents());
+  await page.keyboard.press('Escape');
   await page.reload();
   await page.getByText('Research.docx',{exact:true}).waitFor({timeout:60000});
   await nativeDoc.getByRole('button',{name:'Save workspace'}).click({timeout:60000});
@@ -202,6 +219,32 @@ try {
     const workspace = page.getByRole('region', { name: region });
     await workspace.waitFor();
     const save = workspace.getByRole('button', { name: 'Save workspace' });
+    await page.waitForFunction(() => !!document.querySelector('main .embedded-ribbon__save:enabled'),null,{timeout:60000});
+    if (key==='powerpoint') {
+      await workspace.getByRole('button',{name:'New slide',exact:true}).click();
+      await workspace.getByRole('button',{name:/Slide 2 of 2/i}).waitFor({timeout:8000});
+    }
+    if (key==='excel') {
+      await logControls(workspace);
+      const grid=await workspace.locator('canvas').evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON())
+        .sort((a,b)=>b.width*b.height-a.width*a.height)[0]);
+      await page.mouse.click(grid.x+68,grid.y+37);
+      await page.keyboard.press('Control+Home');
+      await page.keyboard.type('StudyCell77');
+      await page.keyboard.press('Enter');
+      await workspace.getByText(/A1, .*StudyCell77/i).first().waitFor({state:'attached',timeout:10000});
+    }
+    if (key==='canva') {
+      const drawing=workspace.locator('canvas').last();
+      await drawing.scrollIntoViewIfNeeded();
+      const box=await drawing.boundingBox();
+      await page.keyboard.press('r');
+      await page.mouse.move(box.x+box.width*.4,box.y+box.height*.4);
+      await page.mouse.down();
+      await page.mouse.move(box.x+box.width*.65,box.y+box.height*.7,{steps:8});
+      await page.mouse.up();
+      await page.keyboard.press('Escape');
+    }
     await save.click({ timeout: 40000 });
     await workspace.getByText('Saved to Supabase.', {exact:true}).waitFor({timeout:60000});
     await logControls(workspace);
@@ -212,14 +255,47 @@ try {
     await page.getByRole('link',{name:label,exact:true}).click();
     const workspace=page.getByRole('region',{name:region});
     await workspace.waitFor({ timeout:60000 });
+    if (region==='Presentation editor') await workspace.getByRole('button',{name:/Slide [12] of 2/i}).waitFor({timeout:15000});
+    if (region==='Spreadsheet editor') await workspace.getByText(/A1, .*StudyCell77/i).first().waitFor({state:'attached',timeout:15000});
     await workspace.getByRole('button',{name:'Save workspace'}).click({ timeout:60000 });
     await workspace.getByText('Saved to Supabase.', {exact:true}).waitFor({timeout:60000});
     console.log(label, 'reopened and saved again');
   }
+  if (!real) assert.equal(cloud.size,7);
+  // Test the email flow in a controlled browser without sending mail.
+  if (!real) {
+    let challenge;
+    const user = { email:'student@example.com',id:'51def7b7-b71c-43ed-8c7a-e98c3b6c2b9b', email_confirmed_at:'2026-01-01T00:00:00Z' };
+    await page.route('**/auth/v1/otp?*',route => {
+      challenge=route.request().postDataJSON().code_challenge;
+      return route.fulfill({json:{}});
+    });
+    await page.route('**/auth/v1/token?grant_type=pkce',route => {
+      const {code_verifier,auth_code}=route.request().postDataJSON();
+      assert.equal(createHash('sha256').update(code_verifier).digest('base64url'),challenge);
+      assert.equal(auth_code,'student-code');
+      return route.fulfill({json:{user,access_token:'study-fixture',refresh_token:'study-refresh',expires_in:3600}});
+    });
+    await page.getByRole('button',{name:'Sign in to sync devices'}).click();
+    await page.getByLabel('Study email').fill(user.email);
+    await page.getByRole('button',{name:'Email me a sign-in link'}).click();
+    await page.getByText('Link opened a localhost page?').click();
+    await page.getByLabel('Sign-in address').fill('http://localhost:3000/?code=student-code');
+    await page.getByRole('button',{name:'Finish signing in'}).click();
+    await page.getByRole('button',{name:'Manage account'}).click();
+    await page.getByRole('button',{name:'Copy guest work'}).click();
+    await page.getByText(/6 copied. 1 existing items kept/).waitFor({timeout:20000});
+    assert.equal(cloud.size,13);
+    assert.ok(!cloud.has('account-theme'));
+    assert.equal(JSON.parse(cloud.get('account-profile').body.toString()).notes.ECO101,'Saved in Supabase');
+    await page.getByRole('button',{name:'Open synced workspace'}).click();
+    await page.getByRole('link',{name:'Documents',exact:true}).click();
+    await page.getByText('Research.docx',{exact:true}).waitFor();
+    console.log('Learner PKCE, explicit copy, occupied slot protection and account document reopen passed with simulated Auth');
+  }
   assert.deepEqual(downloads,[]);
   assert.deepEqual(legacy,[]);
   assert.deepEqual(failed,[]);
-  if (!real) assert.equal(cloud.size,7);
   console.log('No Netlify API traffic. All four editors passed.');
   assert.equal(page.context().pages().length, start);
   assert.deepEqual(consoleErrors, []);
