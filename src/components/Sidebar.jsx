@@ -1,3 +1,4 @@
+import { StudyAccount } from './StudyAccount';
 import { getSubjectProgress } from '../lib/studyProfile';
 import { ProgressRing } from './ProgressRing';
 import { studioTools } from '../studio/EditorStudio';
@@ -23,7 +24,7 @@ function SubjectButton({ subject, selectedSubject, profile, onSelect }) {
   );
 }
 
-export function Sidebar({ subjects, selectedSubject, profile, onSelect, onHome, activeView, onOpenGpa, activeEditor, onOpenEditor, onOpenAdministrator, mobileOpen, onClose, theme, onThemeToggle }) {
+export function Sidebar({ cloud, subjects, selectedSubject, profile, onSelect, onHome, activeView, onOpenGpa, activeEditor, onOpenEditor, onOpenAdministrator, mobileOpen, onClose, theme, onThemeToggle }) {
   return (
     <>
       <button className={`sidebar-backdrop ${mobileOpen ? 'sidebar-backdrop--visible' : ''}`} aria-label="Close subject menu" onClick={onClose} />
@@ -57,19 +58,11 @@ export function Sidebar({ subjects, selectedSubject, profile, onSelect, onHome, 
         </div>
 
         <div className="sidebar__lower">
-          <section className="sync-card" aria-live="polite">
-            <div className="sync-card__top">
-              <span className="sync-card__icon" aria-hidden="true">⌂</span>
-              <div>
-                <strong>This device</strong>
-                <p>Your progress is saved on this device.</p>
-              </div>
-            </div>
-          </section>
+          <StudyAccount cloud={cloud} />
 
           <button type="button" className={`administrator-button ${activeView === 'admin' ? 'administrator-button--active' : ''}`} onClick={onOpenAdministrator}><span aria-hidden="true">⌘</span><span><strong>Control panel</strong><small>Manage subjects and branding</small></span></button>
 
-          <button type="button" className="theme-button" onClick={onThemeToggle}>
+          <button type="button" className="theme-button" disabled={!cloud.store} onClick={onThemeToggle}>
             <span aria-hidden="true">{theme === 'dark' ? '☀' : '◐'}</span>
             {theme === 'dark' ? 'Use light view' : 'Use dark view'}
           </button>

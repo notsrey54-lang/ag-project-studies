@@ -1,12 +1,15 @@
+import { getSupabaseConfig } from '../lib/supabaseClient';
 import { useEffect, useState } from 'react';
 import { ContentBlockReader } from './ContentBlockReader';
+
+const courseUrl = getSupabaseConfig().url + '/functions/v1/course-material';
 
 function LegacyBUCReader() {
   const [state, setState] = useState({ loading: true, sections: [], error: false });
 
   useEffect(() => {
     let mounted = true;
-    fetch('/buc111-legacy.html')
+    fetch(courseUrl, {cache:'no-store'})
       .then((response) => {
         if (!response.ok) throw new Error('Course material was unavailable.');
         return response.text();
@@ -27,7 +30,7 @@ function LegacyBUCReader() {
   }, []);
 
   if (state.loading) return <div className="material-loading"><span className="loading-dot" /> Loading the complete BUC111 study material…</div>;
-  if (state.error) return <div className="material-error"><strong>The complete material could not load.</strong><a href="/buc111-legacy.html" target="_blank" rel="noreferrer">Open the original BUC111 summary</a></div>;
+  if (state.error) return <div className="material-error"><strong>The complete material could not load.</strong><a href={courseUrl} target="_blank" rel="noreferrer">Open the original BUC111 summary</a></div>;
 
   return (
     <div className="legacy-material">
@@ -38,7 +41,7 @@ function LegacyBUCReader() {
           <div className="legacy-material__content" dangerouslySetInnerHTML={{ __html: section.markup }} />
         </details>
       ))}
-      <a className="material-source-link" href="/buc111-legacy.html" target="_blank" rel="noreferrer">Open the original study summary in a new tab ↗</a>
+      <a className="material-source-link" href={courseUrl} target="_blank" rel="noreferrer">Open the original study summary in a new tab ↗</a>
     </div>
   );
 }

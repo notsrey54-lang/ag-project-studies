@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   calculateGpa,
   calculateTermStats,
@@ -6,20 +6,8 @@ import {
   createEmptyTerm,
   GRADE_POINTS,
   GRADE_OPTIONS,
-  normalizeGpaPlan,
   projectGpa,
 } from '../lib/gpa';
-
-const GPA_STORAGE_KEY = 'ag-study-gpa-plan-v1';
-
-const loadPlan = () => {
-  try {
-    const saved = normalizeGpaPlan(JSON.parse(window.localStorage.getItem(GPA_STORAGE_KEY)));
-    return saved.terms.length ? saved : { version: 1, terms: [createEmptyTerm()] };
-  } catch {
-    return { version: 1, terms: [createEmptyTerm()] };
-  }
-};
 
 const formatCredits = (value) => Number(value || 0).toFixed(value % 1 ? 1 : 0);
 
@@ -33,16 +21,12 @@ function SummaryCard({ label, value, detail, tone = '' }) {
   );
 }
 
-export function GpaCalculator({ onOpenMenu }) {
-  const [plan, setPlan] = useState(loadPlan);
+export function GpaCalculator({ onOpenMenu, plan, setPlan, status }) {
   const [targetGrade, setTargetGrade] = useState('A');
 
   const summary = useMemo(() => calculateGpa(plan.terms), [plan.terms]);
   const projected = useMemo(() => projectGpa(plan.terms, targetGrade), [plan.terms, targetGrade]);
 
-  useEffect(() => {
-    window.localStorage.setItem(GPA_STORAGE_KEY, JSON.stringify(plan));
-  }, [plan]);
 
   const updateTerm = (termId, updater) => {
     setPlan((current) => ({
@@ -162,7 +146,7 @@ export function GpaCalculator({ onOpenMenu }) {
         </div>
       </section>
 
-      <p className="gpa-footnote">GPA points use a 4.00 scale. P/NP and W courses do not change GPA; F courses count as attempted credits with zero quality points. Your calculator is saved on this device.</p>
+      <p className="gpa-footnote">GPA points use a 4.00 scale. P/NP and W courses do not change GPA; F courses count as attempted credits with zero quality points. {status}</p>
     </main>
   );
 }

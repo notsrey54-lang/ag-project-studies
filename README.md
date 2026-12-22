@@ -1,19 +1,6 @@
-# AG Project
+# AG Study Studio
 
-A focused university study platform for BUC111 and ECO101. It gives learners complete BUC111 material, structured ECO101 notes, flashcards, quick quizzes, notes, bookmarks, progress tracking, a light/dark view, a GPA calculator, and a reusable Administrator content workspace.
-
-## Run locally
-
-```bash
-npm install
-npm run dev
-```
-
-Run the checks before publishing:
-
-```bash
-npm run check
-```
+[AG Study Studio](https://ag-study-studioo.netlify.app/) combines a published study library, learner workspaces, a GPA planner and a private editorial control panel. The current Supabase catalog controls which subjects appear.
 
 ## Shared university content
 
@@ -25,20 +12,16 @@ The Administrator workspace is opened from the lower sidebar and uses a verified
 - Resources such as PDFs, slides, videos, and external links
 - Flashcards, multiple-choice questions, answer explanations, glossary terms, and formulas
 - Draft saving, JSON import/export, and publish status
-- Local progress controls for a selected subject or the whole device, with a hard 100% cap
+- Progress controls for a selected subject or the active workspace, with a hard 100% cap
 - Advanced subject-scoped Content Studio with bilingual blocks, tables, formulas, drawings, safe media links, custom schemas, and reusable tool definitions
 
-Published content is stored in Supabase tables and exposed through the read-only `cms_public_subjects` view. The public app reads the shared subject documents and merges them with the built-in BUC111/ECO101 catalog, so every visitor receives the same approved subjects and notes across phones and laptops.
+Published content comes from the Supabase view `cms_public_subjects`. Archiving a course hides it from readers and preserves its records. The `course-material` function checks publication and the stored file's checksum before displaying BUC111.
 
-The browser uses a Supabase publishable key. The published-content function verifies administrator access with Supabase Auth and checks the verified email against the private database allowlist before accepting writes.
+## Student work
 
-## Student data is local-only
+The Supabase Edge Function `study-data` handles notes, completion, flashcards, quiz history, GPA, theme and editor files. Supabase Postgres stores revisions and progress. Private Storage holds editor files. Concurrent edits use revision checks.
 
-The GPA plan, personal study notes, bookmarks, completed sections, flashcard reviews, and quiz attempts are saved automatically in the current browser's local storage. They are never included in `public/content.json`, sent to GitHub, or synced to another student's device. Students do not need an account or GitHub sign-in.
-
-This is intentionally device-specific: clearing browser/site data or moving to another device removes that local copy. The shared university library is separate and remains repository-backed.
-
-The Administrator dashboard can mark the selected subject or every subject as 100% complete on the current device for preview/demo purposes. It cannot make progress exceed 100%, and it cannot write progress to GitHub or to another device.
+Guests use an encrypted device workspace. Clearing site data can permanently remove its decryption key. A verified learner can sign in by email and copy guest work into empty account slots. Earlier browser data stays intact. Previously saved work on another device can only be imported when that browser returns.
 
 ## Control panel access
 
@@ -49,20 +32,22 @@ The Administrator dashboard can mark the selected subject or every subject as 10
 
 The control panel provides subject editing, drafting, version history, and branding. Branding images uploaded through the panel are public.
 
-## Deployment model
+## Deployment
 
-Netlify remains the website host and handles code deployments from GitHub. Supabase handles shared subject content. Student notes, GPA plans, bookmarks, completion, flashcard reviews, and quiz attempts remain local to each student's device. GitHub is the code/version repository and is not used as the live CMS database.
+GitHub holds the source. Netlify builds and serves `dist` as static files. Supabase handles Auth, Postgres, Storage and the Edge Functions. Only public Supabase configuration belongs in the frontend. See the [cutover and recovery notes](docs/migration/supabase-cutover.md).
+
+The GitHub workflow runs the unit suite, builds the site, opens the editors in Chrome and verifies the published commit. Run `npm ci` and `npm run check` in a build environment to repeat the unit tests and build.
 
 <!-- TASKPLANNER:ATTRIBUTION:START -->
 This project uses [TaskPlanner](https://github.com/smekai/taskplanner) for task planning.
 <!-- TASKPLANNER:ATTRIBUTION:END -->
+
 ## Embedded study editors
 
-The four editors open inside Study Studio and use browser storage. Select **Save workspace** to keep the current workspace for that editor on this device. Each workspace is specific to the browser profile.
+Select **Save workspace** to store the active file in private Supabase Storage. Each workspace keeps one active file per editor. The browser verifies the saved copy before reporting success.
 
-- Documents use [Tiptap](https://github.com/ueberdosis/tiptap) for rich text, lists, tables, and images.
-- Presentations use [BetterOffice](https://github.com/openooxml/betteroffice) for slide editing and slideshow playback.
-- Spreadsheets use [Univer](https://github.com/dream-num/univer) for workbook editing and formulas.
-- The design canvas uses [Excalidraw](https://github.com/excalidraw/excalidraw) for freeform diagrams and graphics. Its fonts are served from the site.
+- BetterOffice edits DOCX, PPTX and XLSX documents in the page. File processing runs in the browser.
+- Earlier Tiptap documents and Univer workbooks reopen in their original editor.
+- Excalidraw provides the design canvas, shape tools, text and images. Its fonts are served from this site.
 
-Study Studio provides its own toolbar and relies on each editor's supported feature set.
+The separate ONLYOFFICE integration requires an independently hosted Document Server. Its status is available through `studio-office?action=status`. The embedded editors work without this service.

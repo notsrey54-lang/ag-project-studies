@@ -1,25 +1,26 @@
+// Read-only bridge for files created before the Supabase deployment.
 const databaseName = 'ag-study-studio-editors';
-const storeName = 'workspaces';
-
-async function transact(mode, operation) {
-  const database = await new Promise((resolve, reject) => {
-    const open = indexedDB.open(databaseName, 1);
-    open.onupgradeneeded = () => open.result.createObjectStore(storeName);
-    open.onsuccess = () => resolve(open.result);
-    open.onerror = () => reject(open.error);
-  });
-  try {
-    return await new Promise((resolve, reject) => {
-      const transaction = database.transaction(storeName, mode);
-      const request = operation(transaction.objectStore(storeName));
-      transaction.oncomplete = () => resolve(request.result);
-      transaction.onabort = () => reject(transaction.error);
-      transaction.onerror = () => reject(transaction.error);
-    });
-  } finally {
-    database.close();
-  }
+export async function hasOldEditorStore() {
+  if (!globalThis.indexedDB) return false;
+  if (!indexedDB.databases) return true;
+  return (await indexedDB.databases()).some(item => item.name === databaseName);
 }
 
-export const readWorkspace = (tool) => transact('readonly', (store) => store.get(tool));
-export const writeWorkspace = (tool, snapshot) => transact('readwrite', (store) => store.put(snapshot, tool));
+export async function readWorkspace(tool) {
+  if (!await hasOldEditorStore()) return undefined;
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open(databaseName);
+    open.onupgradeneeded = () => { open.transaction.abort(); resolve(undefined); };
+    open.onerror = () => reject(open.error);
+    open.onblocked = () => reject(new Error('Close other copies of the previous editor and retry.'));
+    open.onsuccess = () => {
+      const db = open.result;
+      try {
+        const read = db.transaction('workspaces', 'readonly').objectStore('workspaces').get(tool);
+        read.onsuccess = () => resolve(read.result);
+        read.onerror = () => reject(read.error);
+      } catch (error) { reject(error); }
+      finally { db.close(); }
+    };
+  });
+}
