@@ -3,11 +3,10 @@ import { ContentStudio } from './ContentStudio';
 import {
   buildContentDocument, CHAPTER_SECTIONS, createBlankFlashcard, createBlankFormula,
   createBlankGlossaryItem, createBlankMaterial, createBlankModule, createBlankQuizQuestion,
-  createBlankResource, createBlankSubject, loadContentDraft, normalizeSubjects,
+  createBlankResource, createBlankSubject, normalizeSubjects,
   validateContentSubjects,
 } from '../lib/contentLibrary';
-import { sha256 } from '../lib/legacyMigration.mjs';
-import { adminRequest, loadAdminSession, recoverAdminSignIn, sendAdminLink, signOutAdmin } from '../lib/controlAuth';
+import { developmentRequest as adminRequest, readDevelopmentPublished, resetDevelopmentPublished } from '../lib/developmentControl';
 import { brandingAsset, readBranding } from '../lib/branding';
 import './studio-control.css';
 
@@ -95,7 +94,7 @@ function Branding({ subject, update, run, busy }) {
   }
   return <section>
     <h2>Subject branding</h2>
-    <p>Uploaded branding images are public. Use images approved for the study studio.</p>
+    <p>Development branding images remain in this browser. Use small approved images.</p>
     <div className="control-grid">
       <label>Studio name<input value={branding.name} maxLength={64} onChange={(event) => patch({ name: event.target.value })} /></label>
       <label>Accent color<input type="color" value={branding.accent || '#b8860b'} onChange={(event) => patch({ accent: event.target.value })} /></label>
@@ -109,7 +108,7 @@ function Branding({ subject, update, run, busy }) {
             run(async () => {
               const { asset } = await adminRequest('upload_asset', await brandingAsset(file));
               patch({ [key]: asset.url });
-              return `${label} uploaded. Publish the catalog to apply it.`;
+              return `${label} ready. Apply the development catalog to preview it.`;
             });
           }} /></label>
           {branding[key] ? <><img src={branding[key]} alt={label} /><button type="button" onClick={() => patch({ [key]: '' })}>Remove image</button></> : null}
@@ -119,63 +118,8 @@ function Branding({ subject, update, run, busy }) {
   </section>;
 }
 
-function SignIn({ error, onRecovered }) {
-  const [email, setEmail] = useState('');
-  const [message, setMessage] = useState('');
-  const [callbackAddress, setCallbackAddress] = useState('');
-  const [failure, setFailure] = useState(error || '');
-  const [busy, setBusy] = useState(false);
-  async function submit(event) {
-    event.preventDefault();
-    setBusy(true);
-    setFailure('');
-    setMessage('');
-    try {
-      await sendAdminLink(email);
-      setMessage('Check your email for a sign-in link. Open it in this browser. If it opens localhost, use the recovery option below.');
-    } catch (signInError) {
-      setFailure(signInError.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function recover(event) {
-    event.preventDefault();
-    setFailure('');
-    setBusy(true);
-    try {
-      await recoverAdminSignIn(callbackAddress);
-      setCallbackAddress('');
-      onRecovered();
-    } catch (recoveryError) {
-      setFailure(recoveryError.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return <section className="control-login">
-    <form className="control-login-form" onSubmit={submit}>
-    <h2>Administrator sign-in</h2>
-    <label>Email address<input autoComplete="email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-    <button className="primary-button" disabled={busy}>{busy ? 'Sending…' : 'Send sign-in link'}</button>
-    </form>
-    {message ? <p role="status">{message}</p> : null}
-    <details className="control-item">
-      <summary>Sign-in link opened localhost</summary>
-      <p>Copy the full address from the error page and paste it here in the browser that requested the email.</p>
-      <form className="control-login-form" onSubmit={recover}>
-        <label>Address from the error page<input type="url" required autoComplete="off" spellCheck={false}
-          value={callbackAddress} onChange={(event) => setCallbackAddress(event.target.value)} /></label>
-        <button className="secondary-button" disabled={busy}>Complete sign-in</button>
-      </form>
-    </details>
-    {failure ? <p className="control-error" role="alert">{failure}</p> : null}
-  </section>;
-}
-
 export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
   const [access, setAccess] = useState({ loading: true });
-  const [signInAttempt, setSignInAttempt] = useState(0);
   const [catalog, setCatalog] = useState([]);
   const [selectedId, select] = useState('');
   const [section, setSection] = useState('subject');
@@ -193,46 +137,17 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
 
   useEffect(() => {
     let active = true;
-    loadAdminSession().then(async (session) => {
-      if (!session) {
-        if (active) setAccess({ loading: false });
-        return;
-      }
-      const [live, draft] = await Promise.all([adminRequest('load_catalog'), adminRequest('load_draft')]);
-      if (!active) return;
-      const hash = value => sha256(new TextEncoder().encode(value));
-      const draftKey = 'autosave-' + await hash(session.email.toLowerCase());
-      const recovered = await adminRequest('load_draft', { draftKey });
-      if (!active) return;
-      recoveryVersion.current = recovered.draft?.version || 0;
-      setRecovery(recovered.draft?.document?.subjects || null);
-      setCatalog(normalizeSubjects(live.subjects || subjects));
+    Promise.all([adminRequest('load_draft'),adminRequest('load_draft',{draftKey:'autosave-development'})]).then(([draft,recovered])=>{
+      if(!active)return;
+      recoveryVersion.current=recovered.draft?.version||0;
+      setRecovery(recovered.draft?.document?.subjects||null);
+      setCatalog(normalizeSubjects(draft.draft?.document?.subjects||readDevelopmentPublished()||subjects));
+      setCloudVersion(draft.draft?.version||0);
       setDirty(false);
-      setCloudVersion(draft.draft?.version || 0);
-      setAccess({ email: session.email, draftKey });
-      // Import old device drafts only after the server verifies admin access.
-      // They never overwrite the published catalog, shared draft or an autosave.
-      const local = loadContentDraft();
-      if (local) {
-        setPrevious(local);
-        try {
-          const original = JSON.parse(window.localStorage.getItem('ag-study-content-draft-v1'));
-          const key = 'legacy-' + await hash(JSON.stringify(original));
-          const found = await adminRequest('load_draft', { draftKey:key });
-          if (!found.draft) await adminRequest('save_draft', {
-            draftKey:key, document:original, baseVersion:0, checkpoint:true, kind:'import',
-          });
-          const copy = await adminRequest('load_draft', { draftKey:key });
-          if (!copy.draft?.document) throw new Error('Missing archival copy');
-          if (active) setSaveNotice('Previous browser draft backed up in Supabase.');
-        } catch { if (active) setSaveNotice('Browser draft retained. Its cloud backup needs a retry.'); }
-      }
-    }).catch((error) => {
-      if (active) setAccess({ error: error.message });
-    });
-    return () => { active = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signInAttempt]);
+      setAccess({email:'Development mode',draftKey:'autosave-development'});
+    }).catch(error=>{if(active)setAccess({error:error.message});});
+    return () => { active=false; };
+  }, []);
 
   useEffect(() => {
     if (!dirty) return;
@@ -246,7 +161,6 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
     try {
       setStatus({ message: await action() });
     } catch (error) {
-      if (error.status === 401 && !dirty) setAccess({ error: error.message });
       setStatus({ error: error.message });
     }
   }
@@ -263,7 +177,7 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
     setCloudVersion(result.draft.version);
     setDirty(false);
     setSaveNotice('');
-    return `Draft version ${result.draft.version} saved.`;
+    return `Development draft version ${result.draft.version} saved in this browser.`;
   }
   async function publish() {
     const errors = validateContentSubjects(catalog);
@@ -273,7 +187,7 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
     onPublished(document.subjects);
     setDirty(false);
     setSaveNotice('');
-    return 'Catalog published.';
+    return 'Development catalog applied in this browser. Shared Supabase catalog unchanged.';
   }
   function exportCatalog() {
     const url = URL.createObjectURL(new Blob([JSON.stringify(buildContentDocument(catalog), null, 2)], { type: 'application/json' }));
@@ -297,7 +211,7 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
   }
   async function loadCloudDraft() {
     const result = await adminRequest('load_draft');
-    if (!result.draft) throw new Error('There is no saved cloud draft.');
+    if (!result.draft) throw new Error('There is no saved development draft.');
     const restored = normalizeSubjects(result.draft.document.subjects);
     setCatalog(restored);
     setCloudVersion(result.draft.version);
@@ -330,7 +244,7 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
         recoveryVersion.current = result.draft.version;
         if (current) {
           setRecovery(catalog);
-          setSaveNotice('Recovery copy saved to Supabase.');
+          setSaveNotice('Recovery copy saved in this browser.');
         }
       }).catch(() => { if (current) setSaveNotice('Autosave failed. Keep the panel open and save a draft.'); });
     }, 900);
@@ -343,30 +257,22 @@ export function StudioControl({ subjects, onPublished, onClose, onOpenMenu }) {
       <h1>Control panel</h1>
       <button type="button" className="secondary-button" onClick={onClose}>Back to study studio</button>
     </header>
-    {access.loading ? <p role="status">Checking administrator access…</p> : null}
-    {!access.loading && !access.email ? <SignIn key={access.error} error={access.error} onRecovered={() => {
-      setAccess({ loading: true });
-      setSignInAttempt((attempt) => attempt + 1);
-    }} /> : null}
+    {access.loading ? <p role="status">Opening development workspace…</p> : null}
+    {access.error ? <p role="alert">{access.error}</p> : null}
     {access.email ? <>
+      <p role="status">Public development mode. Edits, drafts and preview changes stay in this browser. The shared Supabase catalog and learner data remain protected.</p>
       <div className="control-row">
-        <span>{access.email}</span>
-        <button type="button" className="secondary-button" disabled={status.busy} onClick={() => run(async () => {
-          try { await signOutAdmin(); } finally { setAccess({}); setPrevious(null); setRecovery(null); setHistory(null); setCatalog([]); setSaveNotice(''); setDirty(false); }
-          return 'Signed out.';
-        })}>Sign out</button>
-      </div>
-      <div className="control-row">
-        <button type="button" className="primary-button" disabled={status.busy} onClick={() => run(publish)}>Publish catalog</button>
+        <button type="button" className="primary-button" disabled={status.busy} onClick={() => run(publish)}>Apply development catalog</button>
         <button type="button" className="secondary-button" disabled={status.busy} onClick={() => run(saveDraft)}>Save draft</button>
         <button type="button" className="secondary-button" disabled={status.busy} onClick={() => {
-          if (!dirty || window.confirm('Replace the draft with the cloud copy?')) run(loadCloudDraft);
-        }}>Load cloud draft</button>
+          if (!dirty || window.confirm('Replace the draft with the saved development copy?')) run(loadCloudDraft);
+        }}>Load saved draft</button>
         <button type="button" className="secondary-button" disabled={status.busy} onClick={() => run(async () => {
           const result = await adminRequest('list_versions');
           setHistory(result.versions);
         })}>Version history</button>
         <button type="button" className="secondary-button" onClick={exportCatalog}>Export catalog</button>
+        <button type="button" className="secondary-button" disabled={status.busy} onClick={() => { if (window.confirm('Stop using the development preview? Your saved drafts are retained.')) { resetDevelopmentPublished(); window.location.reload(); } }}>Return to shared catalog</button>
         <label className="control-import">Import catalog<input type="file" accept="application/json,.json" disabled={status.busy} onChange={importCatalog} /></label>
       </div>
       {previous || recovery ? <div className="control-row">

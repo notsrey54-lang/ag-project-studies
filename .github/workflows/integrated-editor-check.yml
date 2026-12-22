@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --no-audit --no-fund
+      - run: npm test
       - name: Build real integrated editor candidate and measure exact assets
         run: npm run build && node scripts/prepare-browser-editors.mjs
       - name: Install isolated browser
@@ -32,6 +33,7 @@ jobs:
         run: |
           for i in $(seq 1 60); do
             if curl -fsS --max-time 10 "$STUDIO_TEST_URL/studio-release.json?rev=$EXPECTED" -o /tmp/office-release.json && node -e "if(require('/tmp/office-release.json').commit !== process.env.EXPECTED)process.exit(1)"; then
+              node test/browser/development-control.mjs
               node test/browser/integrated-editors.mjs
               exit 0
             fi

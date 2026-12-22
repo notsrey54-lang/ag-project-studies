@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
 import { StudioControl } from './components/StudioControl';
 import { EditorStudio, editorToolFromLocation } from './studio/EditorStudio';
-import { clearLegacyAdminSession, hasAdminCallback } from './lib/controlAuth';
+import { clearLegacyAdminSession } from './lib/controlAuth';
+import { readDevelopmentPublished } from './lib/developmentControl';
 import { GpaCalculator } from './components/GpaCalculator';
 import { LandingPage } from './components/LandingPage';
 import { Sidebar } from './components/Sidebar';
 import { StudyWorkspace } from './components/StudyWorkspace';
-import { isLearnerCallback } from './lib/learnerAuth';
 import { useStudyProfile } from './hooks/useStudyProfile';
 import { loadSharedContent, mergeSharedSubjects } from './lib/contentLibrary';
 import { recordQuizAttempt, reviewFlashcard, saveNote, toggleBookmark, toggleModule } from './lib/studyProfile';
 
 export default function App() {
   const [tool, setTool] = useState(editorToolFromLocation);
-  const [view, setView] = useState(() => hasAdminCallback() && !isLearnerCallback() ? 'admin' : editorToolFromLocation() ? 'editor' : 'home');
+  const [view, setView] = useState(() => editorToolFromLocation() ? 'editor' : 'home');
   const [subjects, setSubjects] = useState([]);
   const [catalogError, setCatalogError] = useState(false);
   const [reloadCatalog, refresh] = useState(0);
@@ -27,7 +27,7 @@ export default function App() {
     clearLegacyAdminSession();
     let active = true;
     loadSharedContent().then(shared => {
-      if (active) { setSubjects(mergeSharedSubjects([], shared.subjects)); setCatalogError(false); }
+      if (active) { setSubjects(mergeSharedSubjects([], readDevelopmentPublished() || shared.subjects)); setCatalogError(false); }
     }).catch(() => { if (active) setCatalogError(true); });
     return () => { active = false; };
   }, [reloadCatalog]);
@@ -102,7 +102,6 @@ export default function App() {
 
   const handlePublished = (publishedSubjects) => {
     setSubjects(mergeSharedSubjects([], publishedSubjects));
-    refresh(n => n+1);
   };
 
   return (
