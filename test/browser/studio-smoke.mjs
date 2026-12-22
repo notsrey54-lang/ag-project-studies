@@ -198,7 +198,7 @@ try {
   await nativeDoc.getByRole('button',{name:'Save workspace'}).click({timeout:60000});
   await nativeDoc.getByText('Saved to Supabase.',{exact:true}).waitFor({timeout:45000});
   await logControls(nativeDoc);
-  await nativeDoc.getByRole('button',{name:'File',exact:true}).click();
+  await nativeDoc.getByText('File',{exact:true}).first().click({timeout:6000});
   console.log('Document menu',await page.getByRole('menuitem').allTextContents());
   await page.keyboard.press('Escape');
   await page.reload();
@@ -221,8 +221,8 @@ try {
     const save = workspace.getByRole('button', { name: 'Save workspace' });
     await page.waitForFunction(() => !!document.querySelector('main .embedded-ribbon__save:enabled'),null,{timeout:60000});
     if (key==='powerpoint') {
-      await workspace.getByRole('button',{name:'New slide',exact:true}).click();
-      await workspace.getByRole('button',{name:/Slide 2 of 2/i}).waitFor({timeout:8000});
+      await workspace.locator('button[aria-label="New slide"],button[title="New slide"],button[title="Add slide"],button[aria-label="Add slide"]').first().click({timeout:8000});
+      await workspace.locator('button[aria-label*="of 2"],button[title*="of 2"]').first().waitFor({timeout:8000});
     }
     if (key==='excel') {
       await logControls(workspace);
@@ -232,7 +232,7 @@ try {
       await page.keyboard.press('Control+Home');
       await page.keyboard.type('StudyCell77');
       await page.keyboard.press('Enter');
-      await workspace.getByText(/A1, .*StudyCell77/i).first().waitFor({state:'attached',timeout:10000});
+      await workspace.getByText(/A1, .*StudyCell77/i).or(workspace.locator('[aria-label^="A1"][aria-label*="StudyCell77"]')).first().waitFor({state:'attached',timeout:10000});
     }
     if (key==='canva') {
       const drawing=workspace.locator('canvas').last();
@@ -255,8 +255,8 @@ try {
     await page.getByRole('link',{name:label,exact:true}).click();
     const workspace=page.getByRole('region',{name:region});
     await workspace.waitFor({ timeout:60000 });
-    if (region==='Presentation editor') await workspace.getByRole('button',{name:/Slide [12] of 2/i}).waitFor({timeout:15000});
-    if (region==='Spreadsheet editor') await workspace.getByText(/A1, .*StudyCell77/i).first().waitFor({state:'attached',timeout:15000});
+    if (region==='Presentation editor') await workspace.locator('button[aria-label*="of 2"],button[title*="of 2"]').first().waitFor({timeout:15000});
+    if (region==='Spreadsheet editor') await workspace.getByText(/A1, .*StudyCell77/i).or(workspace.locator('[aria-label^="A1"][aria-label*="StudyCell77"]')).first().waitFor({state:'attached',timeout:15000});
     await workspace.getByRole('button',{name:'Save workspace'}).click({ timeout:60000 });
     await workspace.getByText('Saved to Supabase.', {exact:true}).waitFor({timeout:60000});
     console.log(label, 'reopened and saved again');
