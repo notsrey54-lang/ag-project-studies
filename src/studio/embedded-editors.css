@@ -43,7 +43,7 @@
 .embedded-page :is(td, th) { min-width: 2rem; padding: .4rem; border: 1px solid #c9c1ad; vertical-align: top; }
 .embedded-page th { background: #f5edda; }
 .embedded-page .selectedCell { background: #ffedb7; }
-.embedded-sheet-surface, .embedded-slide-surface, .embedded-design-surface {
+.embedded-sheet-surface, .studio-office-surface, .embedded-design-surface {
   height: max(560px, 70vh);
   min-width: 0;
   position: relative;
@@ -52,3 +52,9 @@
   color: #222;
   color-scheme: light;
 }
+
+.studio-files { padding: .45rem 0 .75rem; }
+.studio-files strong { overflow-wrap: anywhere; margin-inline-end: .5rem; }
+.studio-files span { font-size: .85rem; }
+.studio-office-surface { height: max(620px, 78dvh); overflow: hidden; }
+.studio-office-surface :is(button,select,input:not([type=range])) { min-height: 0; }

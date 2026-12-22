@@ -10,14 +10,14 @@ jobs:
   check:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
       - run: npm run check
-      - run: npm install --no-save --package-lock=false playwright@1.56.1
-      - run: npx playwright install --with-deps chromium
+      - run: npm install --prefix test/browser --no-save --no-audit --no-fund --ignore-scripts playwright@1.56.1
+      - run: google-chrome --version
       - name: Verify the control panel and independent editor routes
         run: |
           npm exec vite preview -- --host 127.0.0.1 > /tmp/ag-vite-preview.log 2>&1 &
@@ -25,15 +25,17 @@ jobs:
             if curl -fsS http://127.0.0.1:4173/ -o /dev/null; then break; fi
             sleep 1
           done
-          node test/browser/studio-smoke.mjs
+          STUDIO_BROWSER=chrome node test/browser/studio-smoke.mjs
       - name: Open and save in all four published editors
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           STUDIO_TEST_URL: https://ag-study-studioo.netlify.app
+          STUDIO_BROWSER: chrome
         run: |
           for attempt in $(seq 1 15); do
             if curl -fsS --max-time 10 "$STUDIO_TEST_URL/studio-release.json?rev=$GITHUB_SHA" -o /tmp/ag-editor-release.json &&
               node -e 'const release = require("/tmp/ag-editor-release.json"); if (release.commit !== process.env.GITHUB_SHA) process.exit(1)'; then
+              if [ "${{ github.event.before }}" = "49c27e13d6a62ff10d84273e039cd97d74e2d598" ]; then export STUDIO_LIVE_WRITE=once; fi
               node test/browser/studio-smoke.mjs
               exit 0
             fi
@@ -44,7 +46,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Verify admin API rejects legacy access
         env:
           PROJECT_URL: https://czcwbgnawflmsccrbfkj.supabase.co
@@ -60,6 +62,7 @@ jobs:
           for attempt in 1 2 3 4 5 6; do
             if curl -fsS --max-time 15 "$studio_url/studio-release.json" -o /tmp/ag-studio-release.json &&
               node -e 'const release = require("/tmp/ag-studio-release.json"); if (release.commit !== process.env.GITHUB_SHA) process.exit(1)'; then
+              node scripts/check-release.mjs
               exit 0
             fi
             sleep 15

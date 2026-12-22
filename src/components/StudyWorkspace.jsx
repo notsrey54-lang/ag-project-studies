@@ -6,7 +6,7 @@ import { NotesPanel } from './NotesPanel';
 import { ProgressRing } from './ProgressRing';
 import { QuizPanel } from './QuizPanel';
 
-export function StudyWorkspace({ subject, profile, onToggleModule, onToggleBookmark, onReviewFlashcard, onQuizAnswer, onSaveNote, onOpenMenu }) {
+export function StudyWorkspace({ status, subject, profile, onToggleModule, onToggleBookmark, onReviewFlashcard, onQuizAnswer, onSaveNote, onOpenMenu }) {
   const progress = getSubjectProgress(profile, subject);
   const bookmarkCount = getBookmarkCount(profile, subject.id);
   const modules = subject.modules || [];
@@ -81,7 +81,7 @@ export function StudyWorkspace({ subject, profile, onToggleModule, onToggleBookm
       <section className="tool-grid">
         <FlashcardDeck subject={subject} reviewedCards={profile.flashcardReviews[subject.id]} onReview={(cardId) => onReviewFlashcard(cardId)} />
         <QuizPanel subject={subject} quizStats={profile.quizAttempts[subject.id]} onAnswer={onQuizAnswer} />
-        <NotesPanel subject={subject} note={profile.notes[subject.id]} onChange={onSaveNote} />
+        <NotesPanel status={status} subject={subject} note={profile.notes[subject.id]} onChange={onSaveNote} />
       </section>
 
       <MaterialReader subject={subject} />

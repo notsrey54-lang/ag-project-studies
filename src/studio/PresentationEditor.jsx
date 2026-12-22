@@ -1,24 +1,12 @@
-import { useCallback, useMemo, useState } from 'react';
 import { PptxEditor } from '@betteroffice/pptx-react';
-import { officeTemplate } from './officeTemplates.mjs';
-import { EditorRibbon } from './EmbeddedWorkspace';
+import { resolveMetricCompatFace } from '@betteroffice/fonts';
 
-const fonts = [];
-const hiddenCommands = ['exportPng', 'save'];
+const fonts = ['Arial','Calibri','Times New Roman','Courier New'].flatMap(family =>
+  [[false,false],[true,false],[false,true],[true,true]]
+    .map(([bold,italic]) => resolveMetricCompatFace(family,bold,italic))
+    .filter(Boolean).map(face => ({face})));
+const hiddenCommands = ['exportPng','save'];
 
-export default function PresentationEditor({ initial, onSave }) {
-  const [api, setApi] = useState(null);
-  const [error, setError] = useState('');
-  const file = useMemo(() => initial || officeTemplate('pptx', 'blank'), [initial]);
-  const ready = useCallback((editor) => { setApi(editor); }, []);
-
-  return <section aria-label="Presentation editor">
-    <EditorRibbon ready={!!api} onSave={async () => onSave(await api.save())} />
-    {error ? <p role="alert">{error}</p> : null}
-    <div className="embedded-slide-surface">
-      <PptxEditor file={file} fonts={fonts} style={{ height: '100%' }}
-        onReady={ready} onError={(error) => setError(error.message)}
-        hiddenToolbarCommands={hiddenCommands} downloadOnSave={false} />
-    </div>
-  </section>;
+export default function PresentationEditor(props) {
+  return <PptxEditor {...props} fonts={fonts} hiddenToolbarCommands={hiddenCommands} />;
 }

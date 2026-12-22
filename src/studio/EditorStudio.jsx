@@ -15,7 +15,7 @@ export function editorToolFromLocation() {
   return Object.hasOwn(studioTools, tool) ? tool : '';
 }
 
-export function EditorStudio({ tool, subjects, onChoose, onOpenMenu }) {
+export function EditorStudio({ store, tool, subjects, onChoose, onOpenMenu }) {
   const [subjectId, setSubjectId] = useState('');
   const [width, setWidth] = useState(100);
   const selected = subjects.find((subject) => subject.id === subjectId);
@@ -51,7 +51,7 @@ export function EditorStudio({ tool, subjects, onChoose, onOpenMenu }) {
     </div>
     <div className="studio-tools__stage" style={{ '--studio-width': `${width}%` }}>
       {branding.background ? <img className="studio-tools__background" src={branding.background} alt="" /> : null}
-      {<EmbeddedWorkspace key={tool} tool={tool} />}
+      {<EmbeddedWorkspace store={store} key={tool} tool={tool} />}
     </div>
   </main>;
 }

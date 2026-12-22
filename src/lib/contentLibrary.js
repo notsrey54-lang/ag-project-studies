@@ -489,14 +489,6 @@ export const buildContentDocument = (subjects) => ({
   subjects: normalizeSubjects(subjects).map((subject) => clone(subject)),
 });
 
-export const saveContentDraft = (subjects) => {
-  if (typeof window === 'undefined') return;
-  window.localStorage.setItem(CONTENT_STORAGE_KEY, JSON.stringify({
-    ...buildContentDocument(subjects),
-    savedAsDraftAt: new Date().toISOString(),
-  }));
-};
-
 export const loadContentDraft = () => {
   if (typeof window === 'undefined') return null;
   try {
@@ -507,11 +499,7 @@ export const loadContentDraft = () => {
   }
 };
 
-export const clearContentDraft = () => {
-  if (typeof window !== 'undefined') window.localStorage.removeItem(CONTENT_STORAGE_KEY);
-};
-
-const readSupabaseContent = async () => {
+export const loadSharedContent = async () => {
   const config = getSupabaseConfig();
   const response = await fetch(`${config.url}/rest/v1/cms_public_subjects?select=document&order=code.asc`, {
     headers: supabaseHeaders(),
@@ -525,15 +513,5 @@ const readSupabaseContent = async () => {
     return document && typeof document === 'object' ? [document] : [];
   });
   return normalizeContentDocument({ subjects });
-};
-
-export const loadSharedContent = async () => {
-  try {
-    return await readSupabaseContent();
-  } catch {
-    const response = await fetch(`/content.json?version=${Date.now()}`, { cache: 'no-store' });
-    if (!response.ok) throw new Error('Shared study content is unavailable.');
-    return normalizeContentDocument(await response.json());
-  }
 };
 

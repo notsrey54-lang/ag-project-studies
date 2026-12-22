@@ -4,7 +4,7 @@ import '@excalidraw/excalidraw/index.css';
 import { EditorRibbon } from './EmbeddedWorkspace';
 
 const uiOptions = { canvasActions: {
-  export: false, saveAsImage: false, loadScene: false, saveToActiveFile: false,
+  export: false, saveAsImage: false, loadScene: true, saveToActiveFile: false,
 } };
 
 window.EXCALIDRAW_ASSET_PATH = '/studio-design-assets/';
@@ -22,6 +22,7 @@ export default function DesignEditor({ initial, onSave }) {
     <div className="embedded-design-surface">
       <Excalidraw initialData={initial} excalidrawAPI={setApi} UIOptions={uiOptions} validateEmbeddable={false}>
         <MainMenu>
+          <MainMenu.DefaultItems.LoadScene />
           <MainMenu.DefaultItems.ToggleTheme />
           <MainMenu.DefaultItems.ChangeCanvasBackground />
           <MainMenu.DefaultItems.ClearCanvas />
