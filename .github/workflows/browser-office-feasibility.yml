@@ -1,0 +1,41 @@
+name: Browser Office feasibility (no production deployment)
+on:
+  push:
+    branches: [editor-wasm-feasibility]
+    paths: [.github/workflows/browser-office-feasibility.yml]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  upstream-static-office:
+    if: github.ref == 'refs/heads/editor-wasm-feasibility'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Get pinned public candidate (no AG Studio data or credentials)
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v0.0.10 https://github.com/ranuts/document.git "$RUNNER_TEMP/office-candidate"
+          cd "$RUNNER_TEMP/office-candidate"
+          test "$(git rev-parse HEAD)" = 9cc553603ab26b72f9800b97fc960d2cdedfb9f6
+          npm install --global pnpm@11.4.0
+          pnpm install --frozen-lockfile
+      - name: Verify browser embedding and native file round trips
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/office-candidate"
+          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright test --list --grep 'embed|round.trip|roundtrip' --grep-invert @serial
+          pnpm exec playwright test --workers=1 --grep 'embed|round.trip|roundtrip' --grep-invert @serial
+      - name: Measure static deploy footprint
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/office-candidate"
+          if [ -d dist ]; then
+            du -sh dist
+            find dist -type f -size +10M -printf '%s %p\n' | sort -nr | head -40
+          else
+            echo "No successfully built static output to measure."
+          fi
