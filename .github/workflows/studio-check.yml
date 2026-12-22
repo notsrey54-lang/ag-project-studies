@@ -15,18 +15,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
-      - name: Inspect native editor support for host-controlled saves
-        run: |
-          for t in docx xlsx pptx; do
-            dir=node_modules/@betteroffice/$t-react
-            echo "Details for $t"
-            sed -n '53,125p' "$dir/README.md"
-            grep -hE '(^| )((export )?(declare )?(type|interface) Docx(Async)?Editor|onReady\?|onLoad\?|hide(n|Toolbar)|downloadOnSave|onDocumentChange\?|show(File|Download|Export)|[[:space:]]save\??[(:]|exportDocx)' $(find "$dir" -name '*.d.*ts') | cut -c 1-220 | head -n 75 || true
-          done
-          ls node_modules/@betteroffice/fonts-latin
-          sed -n '1,75p' node_modules/@betteroffice/fonts/README.md
       - run: npm run check
-      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npm install --prefix test/browser --no-save --no-audit --no-fund --ignore-scripts playwright@1.56.1
       - run: google-chrome --version
       - name: Verify the control panel and independent editor routes
         run: |

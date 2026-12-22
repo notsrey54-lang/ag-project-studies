@@ -1,11 +1,21 @@
+import { officeTemplate } from '../../src/studio/officeTemplates.mjs';
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 
 const browser = await chromium.launch({ headless:true, channel:process.env.STUDIO_BROWSER || undefined });
-const page = await browser.newPage({ acceptDownloads: true });
+const page = await browser.newPage({ acceptDownloads: false });
 const base = process.env.STUDIO_TEST_URL || 'http://127.0.0.1:4173';
 const consoleErrors = [];
+const downloads=[];
+page.on('download',item => downloads.push(item.suggestedFilename()));
+page.on('dialog',dialog => dialog.accept());
+const logControls = async region => {
+  const names=await region.locator('button,[role=button],canvas,[contenteditable=true],textarea').evaluateAll(elements =>
+    elements.filter(el => el.getBoundingClientRect().width).map(el =>
+      (el.getAttribute('aria-label')||el.title||el.innerText?.slice(0,35)||el.nodeName)+'@'+el.nodeName));
+  console.log('Editor controls',names.slice(0,70).join('|').slice(0,1400));
+};
 page.on('pageerror', (error) => consoleErrors.push(error.message));
 
 const digest = data => createHash('sha256').update(data).digest('hex');
@@ -165,6 +175,24 @@ try {
   assert.equal(original,'<p>Original browser document</p>');
   console.log('Original IndexedDB file preserved and cloud document reopened');
 
+  const nativeDoc = page.getByRole('region',{name:'Document editor'});
+  await page.getByLabel('Choose DOCX').setInputFiles({
+    name:'Research.docx', mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer:Buffer.from(officeTemplate('docx','research')),
+  });
+  await page.getByText('Research.docx',{exact:true}).waitFor();
+  await nativeDoc.getByRole('button',{name:'Save workspace'}).click({timeout:60000});
+  await nativeDoc.getByText('Saved to Supabase.',{exact:true}).waitFor({timeout:45000});
+  await logControls(nativeDoc);
+  await page.reload();
+  await page.getByText('Research.docx',{exact:true}).waitFor({timeout:60000});
+  await nativeDoc.getByRole('button',{name:'Save workspace'}).click({timeout:60000});
+  await nativeDoc.getByText('Saved to Supabase.',{exact:true}).waitFor({timeout:45000});
+  await page.getByRole('button',{name:'Previous workspace'}).click();
+  await page.getByRole('textbox',{name:'Document body'}).waitFor();
+  assert.match(await page.getByRole('textbox',{name:'Document body'}).textContent(), /Week one study notes/);
+  console.log('Imported DOCX reopened and earlier rich text preserved');
+
   for (const [label, region, key] of [
     ['Presentations', 'Presentation editor', 'powerpoint'],
     ['Spreadsheets', 'Spreadsheet editor', 'excel'],
@@ -176,6 +204,7 @@ try {
     const save = workspace.getByRole('button', { name: 'Save workspace' });
     await save.click({ timeout: 40000 });
     await workspace.getByText('Saved to Supabase.', {exact:true}).waitFor({timeout:60000});
+    await logControls(workspace);
     assert.equal(new URL(page.url()).searchParams.get('studio'), key);
     assert.equal(await workspace.getByRole('button', { name: /download/i }).count(), 0);
   }
@@ -187,6 +216,7 @@ try {
     await workspace.getByText('Saved to Supabase.', {exact:true}).waitFor({timeout:60000});
     console.log(label, 'reopened and saved again');
   }
+  assert.deepEqual(downloads,[]);
   assert.deepEqual(legacy,[]);
   assert.deepEqual(failed,[]);
   if (!real) assert.equal(cloud.size,7);
@@ -194,7 +224,7 @@ try {
   assert.equal(page.context().pages().length, start);
   assert.deepEqual(consoleErrors, []);
 } catch (error) {
-  console.error('Studio smoke test failed', page.url(), consoleErrors,failed,await page.locator('.study-notice').allInnerTexts(), (await page.locator('main').innerText().catch(() => '')).slice(0, 3000));
+  console.error('Studio smoke test failed',await page.locator('main [role=status],main [role=alert]').allInnerTexts(), page.url(), consoleErrors,failed,await page.locator('.study-notice').allInnerTexts(), (await page.locator('main').innerText().catch(() => '')).slice(0, 3000));
   throw error;
 } finally {
   await browser.close();
