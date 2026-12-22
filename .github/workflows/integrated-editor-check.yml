@@ -1,0 +1,41 @@
+name: Integrated AG Study Studio editors (isolated preview)
+on:
+  pull_request:
+    branches: [main, supabase-migration-readiness]
+  push:
+    branches: [editor-wasm-feasibility]
+permissions:
+  contents: read
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/editor-wasm-feasibility' || (github.event_name == 'pull_request' && github.head_ref == 'editor-wasm-feasibility' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - name: Build real integrated editor candidate and measure exact assets
+        run: npm run build && node scripts/prepare-browser-editors.mjs
+      - name: Install isolated browser
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Verify exact preview release and real editor storage
+        env:
+          STUDIO_TEST_URL: https://deploy-preview-2--ag-study-studioo.netlify.app
+          EXPECTED: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS --max-time 10 "$STUDIO_TEST_URL/studio-release.json?rev=$EXPECTED" -o /tmp/office-release.json && node -e "if(require('/tmp/office-release.json').commit !== process.env.EXPECTED)process.exit(1)"; then
+              node test/browser/integrated-editors.mjs
+              exit 0
+            fi
+            sleep 8
+          done
+          echo "Exact Netlify preview not available. No production deployment."
+          exit 1
