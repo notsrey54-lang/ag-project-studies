@@ -1,3 +1,6 @@
 [build]
-  command = "npm run build && node scripts/record-studio-release.mjs"
+  command = "npm run build && node scripts/prepare-browser-editors.mjs && node scripts/record-studio-release.mjs"
   publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"

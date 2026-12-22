@@ -1,0 +1,128 @@
+name: Browser Office and Fabric feasibility (no production deployment)
+on:
+  push:
+    branches: [editor-wasm-feasibility]
+  pull_request:
+    branches: [main, supabase-migration-readiness]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  upstream-static-office:
+    if: github.ref == 'refs/heads/editor-wasm-feasibility' || (github.event_name == 'pull_request' && github.head_ref == 'editor-wasm-feasibility' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Get pinned public candidate (no AG Studio data or credentials)
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v0.0.10 https://github.com/ranuts/document.git "$RUNNER_TEMP/office-candidate"
+          cd "$RUNNER_TEMP/office-candidate"
+          test "$(git rev-parse HEAD)" = 9cc553603ab26b72f9800b97fc960d2cdedfb9f6
+          npm install --global pnpm@11.4.0
+          pnpm install --frozen-lockfile
+      - name: Verify browser embedding and native file round trips
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/office-candidate"
+          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright test --list --grep 'embed|round.trip|roundtrip' --grep-invert @serial
+          pnpm exec playwright test --workers=1 --grep 'embed|round.trip|roundtrip' --grep-invert @serial
+      - name: Measure static deploy footprint
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/office-candidate"
+          if [ -d dist ]; then
+            du -sh dist
+            find dist -type f -size +10M -printf '%s %p\n' | sort -nr | head -40
+          else
+            echo "No successfully built static output to measure."
+          fi
+  fabric-design-canvas:
+    if: github.ref == 'refs/heads/editor-wasm-feasibility' || (github.event_name == 'pull_request' && github.head_ref == 'editor-wasm-feasibility' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned browser libraries in hosted CI
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fabric-fixture"
+          cd "$RUNNER_TEMP/fabric-fixture"
+          npm init -y
+          npm install --save-exact --ignore-scripts --no-audit --no-fund fabric@7.4.0 vite@7.1.7 playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Open, edit, serialize, reopen and export a synthetic design
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/fabric-fixture"
+          cat > index.html <<'HTML'
+          <!doctype html><html><head><meta charset="utf-8"><title>Fabric test</title></head><body>
+          <canvas id="design" width="640" height="480"></canvas>
+          <canvas id="reopened" width="640" height="480"></canvas>
+          <script type="module">
+          import { Canvas, Rect, Circle, Textbox, FabricImage } from 'fabric';
+          window.exercise = async () => {
+            const assert = (condition, message) => { if (!condition) throw new Error(message); };
+            const board = new Canvas('design', { backgroundColor: '#ffffff' });
+            const rect = new Rect({ left: 10, top: 10, width: 160, height: 90, fill: '#2463eb' });
+            const circle = new Circle({ left: 230, top: 60, radius: 48, fill: '#22c55e' });
+            const label = new Textbox('AG Study Studio', { left: 15, top: 180, width: 250, fontSize: 30, fill: '#182539' });
+            const source = document.createElement('canvas');
+            source.width = source.height = 24;
+            const ctx = source.getContext('2d');
+            ctx.fillStyle = '#ef4444'; ctx.fillRect(0, 0, 24, 24);
+            const image = await FabricImage.fromURL(source.toDataURL('image/png'));
+            image.set({ left: 380, top: 45, scaleX: 2, scaleY: 2 });
+            board.add(rect, circle, label, image);
+            board.setActiveObject(label);
+            label.set({ text: 'AG Design saved', fontWeight: 'bold', fill: '#17315e' });
+            rect.set({ angle: 15, scaleX: 1.1 });
+            rect.setCoords();
+            board.bringObjectToFront(rect);
+            board.discardActiveObject();
+            board.renderAll();
+            const saved = JSON.stringify(board.toJSON());
+            const restored = new Canvas('reopened');
+            await restored.loadFromJSON(saved);
+            restored.renderAll();
+            const objects = restored.getObjects();
+            assert(objects.length === 4, 'Design lost objects after reopen');
+            assert(objects[3].type.toLowerCase() === 'rect' && objects[3].angle === 15, 'Layer order or rotation was lost');
+            assert(objects.some(o => o.text === 'AG Design saved' && o.fontWeight === 'bold'), 'Text edit did not survive');
+            assert(objects.some(o => o.type.toLowerCase() === 'image'), 'Imported image did not survive');
+            const png = await restored.toBlob({ format: 'png', multiplier: 1 });
+            assert(png && png.type === 'image/png' && png.size > 100, 'PNG export empty');
+            const bytes = new Uint8Array(await png.arrayBuffer());
+            assert([137,80,78,71,13,10,26,10].every((v,i) => bytes[i] === v), 'Invalid PNG signature');
+            const view = new DataView(bytes.buffer);
+            assert(view.getUint32(16) === 640 && view.getUint32(20) === 480, 'PNG wrong dimensions');
+            const result = { objects: objects.length, restoredText: 'AG Design saved', layers: true, pngBytes: png.size, pngWidth: 640, pngHeight: 480 };
+            await board.dispose(); await restored.dispose();
+            return result;
+          };
+          </script></body></html>
+          HTML
+          cat > check.mjs <<'JS'
+          import { chromium } from 'playwright';
+          const browser = await chromium.launch({ headless: true });
+          try {
+            const page = await browser.newPage();
+            await page.goto('http://127.0.0.1:4174/');
+            await page.waitForFunction(() => typeof window.exercise === 'function');
+            const result = await page.evaluate(() => window.exercise());
+            console.log('VERIFIED_FABRIC_CANVAS', JSON.stringify(result));
+          } finally { await browser.close(); }
+          JS
+          npx vite --host 127.0.0.1 --port 4174 --strictPort > vite.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          for n in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4174/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node check.mjs

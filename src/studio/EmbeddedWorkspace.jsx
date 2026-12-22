@@ -8,7 +8,8 @@ const editors = {
   excel: lazy(() => import('./SheetEditor')),
   canva: lazy(() => import('./DesignEditor')),
 };
-const OfficeEditor = lazy(() => import('./OfficeEditor'));
+const OfficeEditor = lazy(() => import('./OfficeWasmEditor'));
+const FabricDesign = lazy(() => import('./FabricDesignEditor'));
 const formats = { word:'docx', powerpoint:'pptx', excel:'xlsx' };
 
 class EditorBoundary extends Component {
@@ -66,10 +67,7 @@ function Workspace({ tool, snapshot, store }) {
   const [version,setVersion] = useState(0);
   const [changed,setChanged] = useState(false);
   const write = value => store.write('editor-' + tool,value);
-  if (!extension) {
-    const Design = editors[tool];
-    return <Design initial={snapshot} onSave={write} />;
-  }
+  if (!extension) return <DesignWorkspace snapshot={snapshot} write={write} />;
 
   const native = state.active === 'native';
   const Classic = editors[tool];
@@ -125,6 +123,27 @@ function Workspace({ tool, snapshot, store }) {
           : <Classic initial={state.classic} onSave={save} />}
       </Suspense>
     </EditorBoundary>
+  </>;
+}
+
+// Old Excalidraw scenes stay intact rather than being silently converted.
+function DesignWorkspace({ snapshot, write }) {
+  const Legacy = editors.canva;
+  const tagged = snapshot?.format === 'studio-design-v2';
+  const [state, setState] = useState(() => tagged ? snapshot : {
+    format:'studio-design-v2',legacy:snapshot,active:snapshot == null ? 'fabric' : 'legacy'
+  });
+  const change = active => { if (window.confirm('Switch design? Save first to keep edits.')) setState(old=>({...old,active})); };
+  async function save(value) {
+    const next={...state,[state.active]:value};
+    await write(next);setState(next);
+  }
+  return <>
+    {state.legacy != null && <div className="embedded-ribbon__group">
+      <button onClick={()=>change('fabric')} disabled={state.active==='fabric'}>Fabric design</button>
+      <button onClick={()=>change('legacy')} disabled={state.active==='legacy'}>Previous canvas</button>
+    </div>}
+    {state.active==='legacy' ? <Legacy initial={state.legacy} onSave={save}/> : <FabricDesign initial={state.fabric} onSave={save}/>}
   </>;
 }
 

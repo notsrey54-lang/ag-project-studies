@@ -1,0 +1,31 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+const url=process.env.STUDIO_TEST_URL;
+assert(url?.startsWith('https://deploy-preview-2--ag-study-studioo.netlify.app'),'Use isolated preview.');
+const browser=await chromium.launch({headless:true});
+const first=await browser.newContext({viewport:{width:1360,height:900}});
+const second=await browser.newContext({viewport:{width:1360,height:900}});
+const page=await first.newPage();
+let adminWrites=0;
+page.on('request',r=>{if(r.url().includes('/functions/v1/content-publish')&&r.method()==='POST')adminWrites++;});
+try{
+  await page.goto(url);
+  await page.getByRole('button',{name:/Control panel/}).click();
+  await page.getByText(/Public development mode/).waitFor({timeout:60000});
+  assert.equal(await page.getByRole('heading',{name:'Administrator sign-in'}).count(),0);
+  assert.equal(await page.locator('input[type=password]').count(),0);
+  await page.getByRole('button',{name:'Add subject'}).click();
+  await page.getByLabel('Code',{exact:true}).fill('DEVTEST');
+  await page.getByLabel('Name',{exact:true}).fill('Isolated development subject');
+  await page.getByRole('button',{name:'Save draft',exact:true}).click();
+  await page.getByText(/Development draft version .* saved in this browser/).waitFor();
+  await page.reload();
+  await page.getByRole('button',{name:/Control panel/}).click();
+  await page.getByRole('button',{name:/DEVTEST.*Isolated development subject/}).waitFor({timeout:30000});
+  const other=await second.newPage();await other.goto(url);
+  await other.getByRole('button',{name:/Control panel/}).click();
+  await other.getByText(/Public development mode/).waitFor();
+  assert.equal(await other.getByRole('button',{name:/DEVTEST.*Isolated development subject/}).count(),0);
+  assert.equal(adminWrites,0,'Development panel called privileged cloud administration');
+  console.log('VERIFIED_LOGIN_FREE_CONTROL_PANEL_LOCAL_DRAFT_ISOLATION');
+}finally{await browser.close();}

@@ -3,6 +3,7 @@ import { getSupabaseConfig } from './supabaseClient.js';
 const supportedImage = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 function safePublicAsset(value) {
+  if (typeof value === 'string' && value.length <= 1500100 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value)) return value;
   try {
     const url = new URL(value);
     const project = new URL(getSupabaseConfig().url);
